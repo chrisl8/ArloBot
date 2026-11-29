@@ -133,6 +133,26 @@ case ${version} in
   ;;
 esac
 
+# Some Ubuntu images (e.g. a fresh Ubuntu Server 24.04 from Raspberry Pi Imager, seen Nov 2026)
+# come without the -updates pocket enabled, yet with some packages already updated from it.
+# ROS then fails to install with "unmet dependencies" such as:
+#   liblz4-dev : Depends: liblz4-1 (= 1.9.4-1build1) but 1.9.4-1build1.1 is to be installed
+if ! (grep -rqs "${version}-updates" /etc/apt/sources.list /etc/apt/sources.list.d/); then
+  printf "\n${YELLOW}[Enabling the missing ${version}-updates Ubuntu repository]${NC}\n"
+  if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+    # deb822 format: add -updates to every Suites line that is not the security one.
+    sudo sed -i "/^Suites:/ { /security/! s/\$/ ${version}-updates/ }" /etc/apt/sources.list.d/ubuntu.sources
+  elif [[ -f /etc/apt/sources.list ]]; then
+    # Legacy one-line format: copy the main "deb ... noble ..." line(s) as "noble-updates".
+    grep -E "^deb .* ${version} " /etc/apt/sources.list | sed "s/ ${version} / ${version}-updates /" | sudo tee -a /etc/apt/sources.list >/dev/null
+  fi
+  if ! (grep -rqs "${version}-updates" /etc/apt/sources.list /etc/apt/sources.list.d/); then
+    printf "${RED}Could not enable ${version}-updates. Please add it to your apt sources by hand.${NC}\n"
+    exit 1
+  fi
+  sudo apt update
+fi
+
 if ! (command -v python >/dev/null); then
   printf "\n${YELLOW}[Setting Python 3 as System Default]${NC}\n"
   printf "${LIGHTBLUE}Because currently there IS NO python otherwise!${NC}\n"

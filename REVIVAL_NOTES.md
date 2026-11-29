@@ -7,6 +7,7 @@ If something breaks, check here first to see whether one of these changes caused
 
 | Change | Why | If something breaks |
 |---|---|---|
+| Adds the `noble-updates` apt pocket if it's missing (handles both `ubuntu.sources` and `sources.list`) | A fresh Ubuntu Server 24.04 from Raspberry Pi Imager (Nov 2026) didn't have it, so ROS failed with unmet `liblz4-dev`/`libzstd-dev` dependencies. | Check `/etc/apt/sources.list.d/ubuntu.sources`. The `Suites:` line without `security` should include `noble-updates`. |
 | ROS apt repo is now added with the `ros2-apt-source` .deb instead of downloading `ros.key` and writing `ros2.list` | Official method since 2025. It keeps the signing key current automatically. | apt errors mentioning `Signed-By` or `NO_PUBKEY`: check `/etc/apt/sources.list.d/` for a leftover `ros2.list` next to `ros2.sources`. |
 | Installs `ros-jazzy-ros-base` instead of `ros-jazzy-desktop` | Headless Pi. Saves a lot of download and disk. | `package 'X' not found` at launch: X was coming from desktop. Add it to `arlobot_ros/package.xml` and rerun the setup script. |
 | Added runtime deps to `arlobot_ros/package.xml` (joy, teleop_twist_joy, robot_state_publisher, rplidar_ros, xacro, python3-serial/six/yaml, and so on) | So `rosdep` installs what the launch files and Python code need now that desktop is gone. | Same as above. |
