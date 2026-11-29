@@ -29,6 +29,10 @@ If something breaks, check here first to see whether one of these changes caused
 - `scripts/ros_start.sh`, `ros_kill.sh` and `ros_rebuild.sh` weren't marked executable in git, so starting or stopping ROS from the web UI (Node) failed with `Permission denied`.
 - `PropellerSerialTest.py` read `~/.arlobot/arlobot.yaml`, which no longer exists. It now reads `activityBoardbaudRate` and `driveGeometry` from `personalDataForBehavior.json`, the same keys `ros_prep.sh` uses.
 
+## Hardware notes
+
+- **The Activity Board does not run on USB power.** It was modified in 2015 so the Arlo power distribution board's switch turns everything off (https://blog.ekpyroticfrood.net/ancient-history/2015/prevent-propeller-activity-board-from-running-on-usb-power/, which does steps 7 and 8 from https://forums.parallax.com/discussion/160774/reverse-power-flow-in-arlo-power-supply). With only USB connected, `/dev/ttyUSB0` still appears, because the FTDI chip runs on USB power, but the Propeller is silent: no `Propeller Activity Board Started`, no Ready packets. To test it on the bench, power it through the barrel jack.
+
 ## Expected log noise
 
 - pm2 `Robot-error.log`: `/usr/bin/import: not found ... Suspending screenshots.` This is expected because imagemagick is no longer installed. The Node code handles it.
