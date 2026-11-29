@@ -122,8 +122,8 @@ class Screen(object):
             self.input_stream()
         except KeyboardInterrupt:
             pass
-        finally:
-            curses.endwin()
+        # No endwin() here: curses.wrapper() already calls it, and a second
+        # call raises "endwin() returned ERR" on Python 3.12.
 
     def input_stream(self):
         """Waiting an input and run a proper method according to type of input"""

@@ -1172,7 +1172,7 @@ class PropellerSerialTest(object):
     # noinspection Duplicates
     def run(self):
         t = threading.Thread(target=curses.wrapper, args=(self.screen.run,))
-        t.setDaemon(True)
+        t.daemon = True
         t.start()
 
         self.serialInterface.Start()
