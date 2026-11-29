@@ -4,6 +4,10 @@
 
 INSTALLING_ROS_DISTRO=jazzy
 
+# Which branch of the ArloBot repo to clone/update. Override to test a branch, e.g.:
+# ARLOBOT_BRANCH=revival bash <(wget -qO- --no-cache -o /dev/null https://raw.githubusercontent.com/chrisl8/ArloBot/revival/setup-jazzy.sh)
+ARLOBOT_BRANCH=${ARLOBOT_BRANCH:-jazzy}
+
 # Run this straight off of github like this:
 # bash <(wget -qO- --no-cache -o /dev/null https://raw.githubusercontent.com/chrisl8/ArloBot/jazzy/setup-jazzy.sh)
 
@@ -51,6 +55,7 @@ LIGHT_PURPLE='\033[1;35m'
 YELLOW='\033[1;33m'
 LIGHTCYAN='\033[1;36m'
 LIGHTBLUE='\033[1;34m'
+BRIGHT_MAGENTA='\033[1;95m'
 NC='\033[0m' # NoColor
 
 ARLO_HOME=${HOME}/.arlobot
@@ -143,24 +148,28 @@ printf "\n${YELLOW}[Ensuring Ubuntu Universe repository is enabled.]${NC}\n"
 sudo apt install -y software-properties-common
 sudo add-apt-repository -y universe
 
-if ! [[ -e /etc/apt/sources.list.d/ros2.list ]]; then
+if ! (dpkg -s ros2-apt-source 2>/dev/null | grep "Status: install ok installed" &>/dev/null); then
   printf "${YELLOW}[Adding the ROS repository]${NC}\n"
   # This should follow the official ROS install instructions closely.
-  #      https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debians.html
+  #      https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html
   # That is why there is a separate section for extra packages that I need for Arlo.
-  if ! (command -v gpg >/dev/null); then
-    sudo apt install -y gnupg
-  fi
-  if ! (command -v gpg2 >/dev/null); then
-    sudo apt install -y gnupg2
-  fi
+  # The ros2-apt-source package (2025+) replaces the old manual key + ros2.list method,
+  # and keeps the signing key up to date automatically.
   if ! (command -v curl >/dev/null); then
     sudo apt install -y curl
   fi
 
-  sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o /usr/share/keyrings/ros-archive-keyring.gpg
-  sudo sh -c "echo \"deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu $(lsb_release -cs) main\" > /etc/apt/sources.list.d/ros2.list"
+  # Remove the old-style source and key, or apt errors on conflicting Signed-By values.
+  sudo rm -f /etc/apt/sources.list.d/ros2.list /usr/share/keyrings/ros-archive-keyring.gpg
 
+  ROS_APT_SOURCE_VERSION=$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}')
+  if [[ -z ${ROS_APT_SOURCE_VERSION} ]]; then
+    printf "${RED}Could not look up the latest ros-apt-source version from GitHub (rate limited?).${NC}\n"
+    exit 1
+  fi
+  curl -fL -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.$(. /etc/os-release && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME}}")_all.deb"
+  sudo dpkg -i /tmp/ros2-apt-source.deb
+  rm -f /tmp/ros2-apt-source.deb
 fi
 
 printf "\n${YELLOW}[Updating & upgrading all existing Ubuntu packages]${NC}\n"
@@ -173,9 +182,11 @@ sudo apt autoremove -y
 # That is why there is a separate section for extra packages that I need for Arlo.
 # Note, while we are NOT building ROS from source, we are building SOME THINGS from source,
 # and hence must also follow the the instructions to set up a build environment.
-if ! (dpkg -s ros-${INSTALLING_ROS_DISTRO}-desktop | grep "Status: install ok installed" &>/dev/null) || ! (command -v rosdep); then
+# ros-base (not desktop) because the robot is headless. RViz etc. run on a remote machine.
+# Everything else the robot needs is pulled in by rosdep from arlobot_ros/package.xml.
+if ! (dpkg -s ros-${INSTALLING_ROS_DISTRO}-ros-base 2>/dev/null | grep "Status: install ok installed" &>/dev/null) || ! (command -v rosdep); then
   printf "\n${YELLOW}[Installing ROS]${NC}\n"
-  sudo apt install -y ros-${INSTALLING_ROS_DISTRO}-desktop
+  sudo apt install -y ros-${INSTALLING_ROS_DISTRO}-ros-base
   printf "${LIGHTBLUE}ROS installed!${NC}\n"
   printf "\n${YELLOW}[Installing ROS Dependencies for building packages]${NC}\n"
   sudo apt install -y python3-rosdep python3-colcon-common-extensions build-essential
@@ -227,17 +238,10 @@ PACKAGE_TO_INSTALL_LIST+=(git)
 # git - allows for cloning of repositories
 PACKAGE_TO_INSTALL_LIST+=(vim)
 # vim - We aren't going to get very far without being able to edit some files.
-PACKAGE_TO_INSTALL_LIST+=(xvfb)
-# xvfb is required for Cypress testing to work.
 PACKAGE_TO_INSTALL_LIST+=(cron)
 # cron - required for running scheduled tasks
 PACKAGE_TO_INSTALL_LIST+=(speech-dispatcher)
 # speech-dispatcher contains spd-say which is used by some scripts to speak
-PACKAGE_TO_INSTALL_LIST+=(moreutils)
-# moreutils - sponge is used by some of my scripts
-PACKAGE_TO_INSTALL_LIST+=(python3-pip)
-# python3-pip - Required to install Python tools for things such as
-#      USB Relay reader.
 PACKAGE_TO_INSTALL_LIST+=(openssh-server)
 # openssh-server - required to SSH into robot remotely
 PACKAGE_TO_INSTALL_LIST+=(python3-serial)
@@ -246,22 +250,16 @@ PACKAGE_TO_INSTALL_LIST+=(expect)
 # expect - required to get 'unbuffer' which is required by node to spawn ROS commands and get real time stdout data
 # http://stackoverflow.com/a/11337310
 # http://linux.die.net/man/1/unbuffer
-PACKAGE_TO_INSTALL_LIST+=(imagemagick)
-# imagemagick - used to grab screen shots of desktop for web local robot website display
-PACKAGE_TO_INSTALL_LIST+=(fswebcam)
-# fswebcam - Used for streaming a camera to the website. Camera streaming will not work without it.
-PACKAGE_TO_INSTALL_LIST+=(zbar-tools)
-# zbar-tools - Used by node service to read QR codes via on board camera
-PACKAGE_TO_INSTALL_LIST+=(libftdi1-dev)
-# libftdi1-dev - required by pylibftdi for talking to USB based serial boards like relay boards, etc.
-#           https://pylibftdi.readthedocs.io/en/0.18.0/installation.html
-#      For 8-CH USB Relay board:
-#           Reference: https://code.google.com/p/drcontrol/wiki/Install_RaspberryPi">https://code.google.com/p/drcontrol/wiki/Install_RaspberryPi
-#           TEST:
-#           python -m pylibftdi.examples.list_devices
-#           Should return:
-#           FTDI:FT245R USB FIFO:A9026EI5
-#           If you have a USB Relay board attached via USB.
+
+# 2026 revival: These were removed as unused or for optional hardware not currently in use.
+# Add them back if the matching feature is revived:
+#   xvfb          - Cypress tests (Cypress is no longer installed on the robot)
+#   moreutils     - sponge, only used by scripts/log-watcher.sh (log.io)
+#   imagemagick   - desktop screenshots for the website (node/saveScreenShotForWeb.js), robot is headless
+#   fswebcam      - camera streaming to the website
+#   zbar-tools    - QR code reading (useQRcodes)
+#   python3-pip, libftdi1-dev + "pip3 install pylibftdi --break-system-packages"
+#                 + "sudo scripts/addRuleForUSBRelayBoard.sh" - USB Relay board (useUSBrelay)
 
 sudo apt install -y "${PACKAGE_TO_INSTALL_LIST[@]}"
 
@@ -283,13 +281,14 @@ printf "\n${YELLOW}[Cloning or Updating git repositories]${NC}\n"
 
 if ! [[ ${DOCKER_TEST_INSTALL=true} == "true" ]]; then # This does not work on Docker
   printf "${LIGHTBLUE}ArloBot repository${NC}\n"
+  printf "${LIGHTBLUE}Using branch: ${ARLOBOT_BRANCH}${NC}\n"
   if ! [[ -d "${HOME}/ArloBot" ]]; then
     cd "${HOME}"
-    git clone -b jazzy https://github.com/chrisl8/ArloBot.git
+    git clone -b "${ARLOBOT_BRANCH}" https://github.com/chrisl8/ArloBot.git
   else
     cd "${HOME}/ArloBot"
     git fetch
-    git checkout jazzy
+    git checkout "${ARLOBOT_BRANCH}"
     git pull
   fi
 fi
@@ -302,23 +301,9 @@ if ! [[ -e ${HOME}/${ROS2_WS}/src/arlobot_interfaces ]]; then
   ln -s "${HOME}/ArloBot/arlobot_interfaces" "${HOME}/${ROS2_WS}/src/"
 fi
 
-printf "\n${LIGHTBLUE}Slamtec RPLIDAR${NC}\n"
-cd "${HOME}/${ROS2_WS}/src"
-if ! [[ -d ${HOME}/rplidar_ros ]]; then
-  cd "${HOME}"
-  git clone -b ros2 https://github.com/Slamtec/rplidar_ros.git
-else
-  cd "${HOME}/rplidar_ros"
-  git fetch
-  git checkout ros2
-  git pull
-fi
-
-if ! [[ -e ${HOME}/${ROS2_WS}/src/rplidar_ros ]]; then
-  ln -s "${HOME}/rplidar_ros" "${HOME}/${ROS2_WS}/src/rplidar_ros"
-fi
-
-export PIP_DISABLE_PIP_VERSION_CHECK=1
+# 2026 revival: rplidar_ros is now installed from apt (ros-jazzy-rplidar-ros) via rosdep and package.xml,
+# instead of cloning https://github.com/Slamtec/rplidar_ros (ros2 branch) into ~/rplidar_ros and building it.
+# NOTE: If an old ~/ros2_ws/src/rplidar_ros symlink exists, it will still be built and will override the apt one.
 
 printf "\n${YELLOW}[Installing dependencies for ROS build-from-source packages.]${NC}\n"
 cd "${HOME}/${ROS2_WS}"
@@ -352,18 +337,8 @@ if [[ -f ${HOME}/.zshrc ]]; then
   fi
 fi
 
-# For 8-CH USB Relay board:
-pip3 install pylibftdi --break-system-packages
-# Required by pylibftdi
-# https://pylibftdi.readthedocs.io/en/0.15.0/installation.html
-if ! [[ -f /etc/udev/rules.d/99-libftdi.rules ]]; then
-  printf "\n${YELLOW}[Adding required sudo rule for pylibftdi to access USB based serial ports.]${NC}\n"
-  sudo "${HOME}/ArloBot/scripts/addRuleForUSBRelayBoard.sh"
-  printf "${RED}You may have to reboot before the USB Relay board will function!${NC}\n"
-fi
-
 export NVM_SYMLINK_CURRENT=true
-NVM_TAG=$(curl -s curl -s https://api.github.com/repos/nvm-sh/nvm/releases/latest | grep tag_name | cut -d '"' -f 4 | cut -d 'v' -f 2)
+NVM_TAG=$(curl -fsSL https://api.github.com/repos/nvm-sh/nvm/releases/latest | grep tag_name | cut -d '"' -f 4 | cut -d 'v' -f 2)
 NVM_VERSION_LATEST="${NVM_TAG//v/}"
 NVM_VERSION=None
 
@@ -382,7 +357,13 @@ if (command -v nvm); then
   NVM_VERSION=$(nvm --version)
 fi
 
-if [ "$NVM_VERSION" != "$NVM_VERSION_LATEST" ]; then
+if [[ -z ${NVM_TAG} ]]; then
+  if [[ "$NVM_VERSION" == "None" ]]; then
+    printf "${RED}Could not look up the latest NVM version from GitHub (rate limited?) and NVM is not installed.${NC}\n"
+    exit 1
+  fi
+  printf "${YELLOW}Could not look up the latest NVM version from GitHub, keeping NVM ${NVM_VERSION}.${NC}\n"
+elif [ "$NVM_VERSION" != "$NVM_VERSION_LATEST" ]; then
   printf "\n${BRIGHT_MAGENTA}Updating NVM from ${NVM_VERSION} to ${NVM_VERSION_LATEST}${NC}\n"
 
   if [[ -e ${HOME}/.nvm/nvm.sh ]]; then
@@ -421,16 +402,7 @@ printf "${LIGHTBLUE}You may get some errors here, that is normal. As long as thi
 cd
 printf "\n${YELLOW}[PM2 for running Robot service]$NC\n"
 npm install -g pm2
-printf "\n${YELLOW}[Log Streamer for Website]$NC\n"
-npm install -g log.io
-printf "\n${YELLOW}[Log.io File Watcher for Log.io Log Streamer]$NC\n"
-npm install -g log.io-file-input
-
-if [[ -d ${HOME}/ArloBot/Log.io ]]; then
-  printf "\n"
-  printf "${LIGHTBLUE}Removing old Log.io Install${NC}\n"
-  rm -rf "${HOME}/ArloBot/Log.io"
-fi
+# 2026 revival: log.io and log.io-file-input are no longer installed. Only scripts/log-watcher.sh used them.
 
 cd "${HOME}/ArloBot/node"
 printf "\n${YELLOW}[Grabbing node dependencies for scripts]${NC}\n"
@@ -443,9 +415,8 @@ npm update
 printf "\n${YELLOW}[Building React website]${NC}\n"
 npm run build
 
-cd "${HOME}/ArloBot/cypress-tests"
-printf "\n${YELLOW}[Installing Cypress.io for Tests]$NC\n"
-npm update
+# 2026 revival: Cypress (cypress-tests/) is no longer installed on the robot. Those tests are stale,
+# and if revived they should run from a dev machine against the robot, not on the Pi itself.
 
 if [[ -e ${ARLO_HOME}/personalDataForBehavior.json ]]; then
   node "${HOME}/ArloBot/node/personalData.js"
@@ -480,10 +451,11 @@ if ! (id | grep video >/dev/null); then
   sudo adduser "${USER}" video >/dev/null
 fi
 
-if ! (sudo -nl | grep resetUSB >/dev/null && sudo -nl | grep modprobe >/dev/null); then
+# 2026 revival: Removed the resetUSB.sh sudo entry. It used an undefined ${SCRIPTDIR} (so pointed at /resetUSB.sh)
+# and nothing calls scripts/resetUSB.sh anymore. modprobe is used by scripts/check_hardware.sh.
+if ! (sudo -nl | grep modprobe >/dev/null); then
   printf "\n${YELLOW}[Setting up required sudo entries.]${NC}\n"
-  echo "${USER} ALL = NOPASSWD: ${SCRIPTDIR}/resetUSB.sh" >/tmp/arlobot_sudoers
-  echo "${USER} ALL = NOPASSWD: /sbin/modprobe" >>/tmp/arlobot_sudoers
+  echo "${USER} ALL = NOPASSWD: /sbin/modprobe" >/tmp/arlobot_sudoers
   chmod 0440 /tmp/arlobot_sudoers
   sudo chown root:root /tmp/arlobot_sudoers
   sudo mv /tmp/arlobot_sudoers /etc/sudoers.d/
@@ -493,7 +465,9 @@ fi
 if ! (crontab -l >/dev/null 2>&1) || ! (crontab -l | grep startpm2 >/dev/null 2>&1); then
   printf "\n${YELLOW}[Adding cron job to start web server on system reboot.]${NC}\n"
   # https://stackoverflow.com/questions/4880290/how-do-i-create-a-crontab-through-a-script
+  # Append to any existing crontab instead of replacing it.
   (
+    crontab -l 2>/dev/null || true
     echo "@reboot ${HOME}/ArloBot/startpm2.sh > ${HOME}/crontab.log"
   ) | crontab -
 fi
@@ -541,22 +515,15 @@ if [[ "${USER}" == chrisl8 ]]; then
   printf "${YELLOW}in website/:${NC}\n"
   cd "${HOME}/ArloBot/website"
   npm outdated || true # Informational, do not crash  script
-  printf "${YELLOW}in cypress tests/:${NC}\n"
-  cd "${HOME}/ArloBot/cypress-tests"
-  npm outdated || true # Informational, do not crash  script
   printf "${PURPLE}-------------------------------------------------------${NC}\n"
 
+  # 2026 revival: Removed diffs against teb_local_planner and slam_toolbox source checkouts,
+  # since neither is built from source anymore.
   printf "${YELLOW}Diffing your param files to defaults where available:${NC}\n"
-  printf "${LIGHTBLUE}teb_local_planner_params:${NC}\n"
-  diff "${HOME}/${ROS2_WS}/src/teb_local_planner_tutorials/cfg/diff_drive/teb_local_planner_params.yaml" "${HOME}/${ROS2_WS}/src/arlobot_ros/param/teb_local_planner_params.yaml" || true
   printf "${LIGHTBLUE}twist_mux_locks:${NC}\n"
   diff /opt/ros/${INSTALLING_ROS_DISTRO}/share/twist_mux/config/twist_mux_locks.yaml "${HOME}/${ROS2_WS}/src/arlobot_ros/param/twist_mux_locks.yaml" || true
   printf "${LIGHTBLUE}twist_mux_topics:${NC}\n"
   diff /opt/ros/${INSTALLING_ROS_DISTRO}/share/twist_mux/config/twist_mux_topics.yaml "${HOME}/${ROS2_WS}/src/arlobot_ros/param/twist_mux_topics.yaml" || true
-  printf "${LIGHTBLUE}mapper_params_localization:${NC}\n"
-  diff "${HOME}/${ROS2_WS}/src/slam_toolbox/slam_toolbox/config/mapper_params_localization.yaml" "${HOME}/${ROS2_WS}/src/arlobot_ros/param/mapper_params_localization.yaml" || true
-  printf "${LIGHTBLUE}mapper_params_online_async:${NC}\n"
-  diff "${HOME}/${ROS2_WS}/src/slam_toolbox/slam_toolbox/config/mapper_params_online_async.yaml" "${HOME}/${ROS2_WS}/src/arlobot_ros/param/mapper_params_online_async.yaml" || true
 fi
 
 printf "\n${PURPLE}Anytime you want to update ArloBot code from the web you can run this same script again. It will pull down and compile new code without wiping out custom configs in ${HOME}/.arlobot. I run this script myself almost every day.${NC}\n"

@@ -7,11 +7,28 @@
   <maintainer email="christen@lofland.net">chrisl8</maintainer>
   <license>Apache-2.0</license>
 
+  <depend>rclpy</depend>
+  <depend>tf2_ros</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>arlobot_interfaces</depend>
   <depend>twist_mux</depend>
   <depend>rosbridge_server</depend>
   <depend>slam_toolbox</depend>
   <depend>nav2_bringup</depend>
   <depend>navigation2</depend>
+  <!-- Started by the launch files. Listed so rosdep installs them, since we install ros-base, not ros-desktop. -->
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>joy</exec_depend>
+  <exec_depend>teleop_twist_joy</exec_depend>
+  <exec_depend>rplidar_ros</exec_depend>
+  <!-- setup-jazzy.sh uses xacro to generate arlobot.urdf -->
+  <exec_depend>xacro</exec_depend>
+  <!-- Python modules used by propeller_node and friends -->
+  <exec_depend>python3-serial</exec_depend>
+  <exec_depend>python3-six</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
   <exec_depend>rosidl_default_runtime</exec_depend>
   <member_of_group>rosidl_interface_packages</member_of_group>

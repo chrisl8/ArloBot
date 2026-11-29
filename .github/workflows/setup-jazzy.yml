@@ -2,7 +2,7 @@ name: Setup Script Test
 
 on:
   push:
-    branches: [ jazzy ]
+    branches: [ jazzy, revival ]
   workflow_dispatch:
     inputs:
       logLevel:
@@ -20,3 +20,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ${{ github.workspace }}/setup-jazzy.sh
+        env:
+          ARLOBOT_BRANCH: ${{ github.ref_name }}

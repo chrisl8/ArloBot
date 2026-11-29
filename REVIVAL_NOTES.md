@@ -1,0 +1,30 @@
+# 2026 Revival Notes
+
+A running log of changes made while reviving the robot on the `revival` branch.
+If something breaks, check here first to see whether one of these changes caused it.
+
+## Setup script (`setup-jazzy.sh`)
+
+| Change | Why | If something breaks |
+|---|---|---|
+| ROS apt repo is now added with the `ros2-apt-source` .deb instead of downloading `ros.key` and writing `ros2.list` | Official method since 2025. It keeps the signing key current automatically. | apt errors mentioning `Signed-By` or `NO_PUBKEY`: check `/etc/apt/sources.list.d/` for a leftover `ros2.list` next to `ros2.sources`. |
+| Installs `ros-jazzy-ros-base` instead of `ros-jazzy-desktop` | Headless Pi. Saves a lot of download and disk. | `package 'X' not found` at launch: X was coming from desktop. Add it to `arlobot_ros/package.xml` and rerun the setup script. |
+| Added runtime deps to `arlobot_ros/package.xml` (joy, teleop_twist_joy, robot_state_publisher, rplidar_ros, xacro, python3-serial/six/yaml, and so on) | So `rosdep` installs what the launch files and Python code need now that desktop is gone. | Same as above. |
+| `rplidar_ros` comes from apt (`ros-jazzy-rplidar-ros`, 2.1.0 as of Nov 2026) instead of cloning Slamtec's `ros2` branch into `~/rplidar_ros` | Less to compile. | If the lidar misbehaves or a newer model isn't supported, go back to the source build: clone `-b ros2 https://github.com/Slamtec/rplidar_ros.git` and symlink it into `~/ros2_ws/src/`. |
+| Removed apt packages `xvfb`, `moreutils`, `imagemagick`, `fswebcam`, `zbar-tools`, `python3-pip`, `libftdi1-dev` | Unused, or only needed for optional hardware/features (Cypress, log.io, desktop screenshots, camera, QR codes, USB relay board). | The list and how to restore each one is in a comment in the script. |
+| Removed `pip3 install pylibftdi` and the libftdi udev rule (`scripts/addRuleForUSBRelayBoard.sh`) | USB relay board isn't in use right now. | Only matters if `useUSBrelay` is turned on. |
+| Removed global npm `log.io` / `log.io-file-input` | Only `scripts/log-watcher.sh` used them. | `log-watcher.sh` prints install instructions. |
+| Cypress (`cypress-tests/`) is no longer installed on the robot | Stale tests. Big download. Should run from a dev machine anyway. | n/a |
+| Removed the `resetUSB.sh` sudoers line | `${SCRIPTDIR}` was undefined, so it pointed at `/resetUSB.sh`. Nothing calls it. | n/a |
+| New `ARLOBOT_BRANCH` env var (default `jazzy`) picks the branch to clone/checkout | So a branch like `revival` can be installed and tested. | Running the script without it checks out `jazzy`. |
+| nvm version lookup: fixed `curl -s curl -s` typo. Fails clearly if GitHub can't be reached and nvm isn't installed. Defined the missing `BRIGHT_MAGENTA` color. | Bug fixes | GitHub API rate limit (60/hr unauthenticated) can make the lookup fail. Wait and rerun. |
+| Cron `@reboot` entry is appended to the existing crontab instead of replacing it | Bug fix | n/a |
+| Dropped the `chrisl8`-only diffs against `teb_local_planner` and `slam_toolbox` source checkouts | Those aren't built from source anymore. | n/a |
+
+## CI
+
+- `.github/workflows/setup-jazzy.yml` now also runs on pushes to `revival`, and passes `ARLOBOT_BRANCH` so the script installs the pushed branch's code instead of always cloning `jazzy`.
+
+## Known risks not addressed yet
+
+- Node/website dependencies are unpinned (`package-lock.json` is gitignored and the script runs `npm update`), so each install gets whatever is newest within the semver ranges. `npm run build` for the website is the most likely thing to fail.
