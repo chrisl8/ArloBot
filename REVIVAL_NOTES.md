@@ -27,6 +27,7 @@ If something breaks, check here first to see whether one of these changes caused
 - `node/killROS.js` called `scripts/kill_ros.sh`, which was renamed to `ros_kill.sh` in an earlier cleanup. The web UI's stop-ROS action failed with exit code 127.
 - `setup-jazzy.sh` discards local changes to the generated `arlobot_ros/arlobot.urdf` before `git pull`. Its header contains the install path, so it is always "modified" on any user other than `chrisl8`.
 - `scripts/ros_start.sh`, `ros_kill.sh` and `ros_rebuild.sh` weren't marked executable in git, so starting or stopping ROS from the web UI (Node) failed with `Permission denied`.
+- `PropellerSerialTest.py` read `~/.arlobot/arlobot.yaml`, which no longer exists. It now reads `activityBoardbaudRate` and `driveGeometry` from `personalDataForBehavior.json`, the same keys `ros_prep.sh` uses.
 
 ## Expected log noise
 

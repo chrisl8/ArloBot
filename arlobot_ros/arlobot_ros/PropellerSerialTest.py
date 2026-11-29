@@ -13,7 +13,7 @@ interface.
 """
 
 import six
-import yaml
+import json
 import os
 import sys
 import struct
@@ -65,17 +65,15 @@ class PropellerSerialTest(object):
     def __init__(self, usbPort="/dev/ttyUSB0"):
         self._usbPort = usbPort
 
-        configFilename = os.getenv("HOME") + "/.arlobot/arlobot.yaml"
+        # Same settings file and keys that scripts/ros_prep.sh reads for ROS.
+        configFilename = os.getenv("HOME") + "/.arlobot/personalDataForBehavior.json"
 
         with open(configFilename, "r") as stream:
-            try:
-                yamlOutput = yaml.safe_load(stream)
-            except yaml.YAMLError as exc:
-                print(exc)
-        print("baudRate: " + str(yamlOutput["arlobot"]["ros__parameters"]["baudRate"]))
-        self._baudRate = yamlOutput["arlobot"]["ros__parameters"]["baudRate"]
-        print("driveGeometry: " + str(yamlOutput["arlobot"]["ros__parameters"]["driveGeometry"]))
-        self._driveGeometry = yamlOutput["arlobot"]["ros__parameters"]["driveGeometry"]
+            personalData = json.load(stream)
+        self._baudRate = personalData["activityBoardbaudRate"]
+        print("baudRate: " + str(self._baudRate))
+        self._driveGeometry = personalData["driveGeometry"]
+        print("driveGeometry: " + str(self._driveGeometry))
 
         self.serialInterface = PropellerSerialInterface(
             self._propellerReadyResponseFunction,
@@ -959,7 +957,7 @@ class PropellerSerialTest(object):
             # Check that the difference is sufficiently small (it will never be 0)
             # ************************************************************************* #
             # You can use this calculator: https://www.omnicalculator.com/math/arc-length
-            # use the trackWidth (from arlobot.yaml) for the Diameter,
+            # use the trackWidth (from personalDataForBehavior.json) for the Diameter,
             # and the distancePerCount for the Arc Length
             # Central Angle is the minimum measurement resolution.
             # although you may get half that intermittently as one wheel moves,

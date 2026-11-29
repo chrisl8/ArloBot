@@ -11,7 +11,8 @@
 # Special thanks to arduino.py by Dr. Rainer Hessmer
 # https://code.google.com/p/drh-robotics-ros/
 #
-# NOTE: This script requires parameters to be loaded from ~/.arlobot/arlobot.yaml!
+# NOTE: Parameters come from ~/.arlobot/personalDataForBehavior.json via environment variables
+# set by scripts/ros_prep.sh and passed in by launch/propeller_node_launch.py.
 
 import rclpy
 from rclpy.node import Node
