@@ -31,8 +31,9 @@ If something breaks, check here first to see whether one of these changes caused
 
 ## Hardware notes
 
-- **The Activity Board does not run on USB power.** It was modified in 2015 so the Arlo power distribution board's switch turns everything off (https://blog.ekpyroticfrood.net/ancient-history/2015/prevent-propeller-activity-board-from-running-on-usb-power/, which does steps 7 and 8 from https://forums.parallax.com/discussion/160774/reverse-power-flow-in-arlo-power-supply). With only USB connected, `/dev/ttyUSB0` still appears, because the FTDI chip runs on USB power, but the Propeller is silent: no `Propeller Activity Board Started`, no Ready packets. To test it on the bench, power it through the barrel jack.
-
+- **The Activity Board does not run on USB power.** In 2015 the board's FT231X USB chip was reprogrammed so the Arlo power distribution board's switch turns everything off (blog: https://blog.ekpyroticfrood.net/ancient-history/2015/prevent-propeller-activity-board-from-running-on-usb-power/). In the FT231X EEPROM, CBUS pin **C0** was changed from `BCD_Charger#` to `Tristate` (no power from USB chargers) and **C1** from `PWREN#` to `Tristate` (no power from a computer's USB port). With only USB connected, `/dev/ttyUSB0` still appears, because the FTDI chip runs on USB power, but the Propeller is unpowered and silent: no `Propeller Activity Board Started`, no Ready packets. To test on the bench, power it through the barrel jack, or with the Arlo board switched on.
+  - **To undo it:** set C0 back to `BCD_Charger#` and C1 back to `PWREN#`. Parallax's instructions use FTDI's FT_PROG on Windows. The forum thread with the full steps is saved as `PropellerCodeForArloBot/docs/Activity-Board-disable-USB-power-Parallax-forum-2015.pdf`. The original URL (https://forums.parallax.com/discussion/160774/reverse-power-flow-in-arlo-power-supply) blocks automated tools.
+  - The thread also explains why: without the change, the board's 5V regulator leaks USB power out through the barrel jack into the power distribution board's 5V line (one user measured 650mA).
 ## Expected log noise
 
 - pm2 `Robot-error.log`: `/usr/bin/import: not found ... Suspending screenshots.` This is expected because imagemagick is no longer installed. The Node code handles it.
