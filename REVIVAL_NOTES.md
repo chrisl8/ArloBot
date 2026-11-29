@@ -28,6 +28,9 @@ If something breaks, check here first to see whether one of these changes caused
 - `setup-jazzy.sh` discards local changes to the generated `arlobot_ros/arlobot.urdf` before `git pull`. Its header contains the install path, so it is always "modified" on any user other than `chrisl8`.
 - `scripts/ros_start.sh`, `ros_kill.sh` and `ros_rebuild.sh` weren't marked executable in git, so starting or stopping ROS from the web UI (Node) failed with `Permission denied`.
 - `PropellerSerialTest.py` read `~/.arlobot/arlobot.yaml`, which no longer exists. It now reads `activityBoardbaudRate` and `driveGeometry` from `personalDataForBehavior.json`, the same keys `ros_prep.sh` uses.
+- `robot_launch.py` didn't actually pass our param files. It wrapped them in `TextSubstitution(text=str(PathJoinSubstitution(...)))`, and `str()` of a substitution object isn't a path. Nav2 was also given `slam_params_file` instead of `params_file`, and `'use_sim_time '` with a trailing space. So slam_toolbox and Nav2 both ran on their built-in defaults ("Parameter file path is not a file" warning). Fixed. **If mapping or navigation behaves differently than in 2024, this is why:** our `nav2_params.yaml` and `mapper_params_online_async.yaml` are now in effect for the first time.
+- Applying `nav2_params.yaml` exposed `CostCritic.consider_footprint: true` while the costmaps use `robot_radius`. That makes controller_server crash on startup. Set it to `false` (Arlo is round).
+- rosbridge was commented out of `robot_launch.py`, and nothing else started it, so the web UI and Node couldn't reach ROS on port 9090. Re-enabled it (using `AnyLaunchDescriptionSource` for its XML launch file).
 
 ## Hardware notes
 

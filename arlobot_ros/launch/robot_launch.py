@@ -1,7 +1,7 @@
 import os
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
-from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.launch_description_sources import PythonLaunchDescriptionSource, AnyLaunchDescriptionSource
 from launch.substitutions import TextSubstitution, EnvironmentVariable, PathJoinSubstitution
 from launch_ros.actions import Node, SetRemap, SetParametersFromFile
 from launch_ros.substitutions import FindPackageShare
@@ -55,12 +55,12 @@ def generate_launch_description():
 
     return LaunchDescription([
         # Websocket bridge for web interface with Robot.
-        # IncludeLaunchDescription(
-        #     XMLLaunchDescriptionSource(
-        #         os.path.join(get_package_share_directory(
-        #             'rosbridge_server'), 'launch/rosbridge_websocket_launch.xml')
-        #     )
-        # ),
+        IncludeLaunchDescription(
+            AnyLaunchDescriptionSource(
+                os.path.join(get_package_share_directory(
+                    'rosbridge_server'), 'launch/rosbridge_websocket_launch.xml')
+            )
+        ),
         # Robot model publisher for RVIZ, etc.
         Node(
             package='robot_state_publisher',
@@ -157,13 +157,13 @@ def generate_launch_description():
                     'nav2_bringup'), 'launch/navigation_launch.py')
             ),
             launch_arguments={
-                'use_sim_time ': 'false',
+                'use_sim_time': 'false',
                 'use_respawn': 'true',
-                'slam_params_file': TextSubstitution(text=str(PathJoinSubstitution([
+                'params_file': PathJoinSubstitution([
                     FindPackageShare('arlobot_ros'),
                     'param',
                     'nav2_params.yaml'
-                ])))
+                ])
             }.items()
         ),
 
@@ -177,11 +177,11 @@ def generate_launch_description():
                 ])
             ]),
             launch_arguments={
-                'slam_params_file': TextSubstitution(text=str(PathJoinSubstitution([
+                'slam_params_file': PathJoinSubstitution([
                     FindPackageShare('arlobot_ros'),
                     'param',
                     'mapper_params_online_async.yaml'
-                ])))
+                ])
             }.items()
         ),
     ])
