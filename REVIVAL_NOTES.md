@@ -17,7 +17,7 @@ If something breaks, check here first to see whether one of these changes caused
 | Cypress (`cypress-tests/`) is no longer installed on the robot | Stale tests. Big download. Should run from a dev machine anyway. | n/a |
 | Removed the `resetUSB.sh` sudoers line | `${SCRIPTDIR}` was undefined, so it pointed at `/resetUSB.sh`. Nothing calls it. | n/a |
 | New `ARLOBOT_BRANCH` env var (default `jazzy`) picks the branch to clone/checkout | So a branch like `revival` can be installed and tested. | Running the script without it checks out `jazzy`. |
-| nvm version lookup: fixed `curl -s curl -s` typo. Fails clearly if GitHub can't be reached and nvm isn't installed. Defined the missing `BRIGHT_MAGENTA` color. | Bug fixes | GitHub API rate limit (60/hr unauthenticated) can make the lookup fail. Wait and rerun. |
+| Latest-release lookups for ros-apt-source and nvm use the `github.com/<repo>/releases/latest` redirect instead of api.github.com. Fixed the `curl -s curl -s` typo. Fails clearly if the lookup fails and nvm isn't installed. Defined the missing `BRIGHT_MAGENTA` color. | The API's unauthenticated rate limit made the first CI run fail with a 403. | If a lookup fails, check that github.com is reachable from the machine. |
 | Cron `@reboot` entry is appended to the existing crontab instead of replacing it | Bug fix | n/a |
 | Dropped the `chrisl8`-only diffs against `teb_local_planner` and `slam_toolbox` source checkouts | Those aren't built from source anymore. | n/a |
 

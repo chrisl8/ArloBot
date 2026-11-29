@@ -75,6 +75,17 @@ function finish() {
 }
 trap finish EXIT
 
+# Print the latest release tag of a GitHub repo (e.g. "1.3.0" or "v0.41.0"), or nothing on failure.
+# Uses the releases/latest web redirect rather than api.github.com, because the API's
+# unauthenticated rate limit is easily hit (always on shared GitHub Actions runners).
+latest_github_release_tag() {
+  local url
+  url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${1}/releases/latest") || return 0
+  if [[ ${url} == */releases/tag/* ]]; then
+    echo "${url##*/}"
+  fi
+}
+
 printf "\n${YELLOW}SETTING UP ROS ${INSTALLING_ROS_DISTRO} FOR YOUR ARLOBOT!${NC}\n"
 printf "${YELLOW}---------------------------------------------------${NC}\n"
 printf "${GREEN}You will be asked for your password for running commands as root!${NC}\n"
@@ -162,9 +173,9 @@ if ! (dpkg -s ros2-apt-source 2>/dev/null | grep "Status: install ok installed" 
   # Remove the old-style source and key, or apt errors on conflicting Signed-By values.
   sudo rm -f /etc/apt/sources.list.d/ros2.list /usr/share/keyrings/ros-archive-keyring.gpg
 
-  ROS_APT_SOURCE_VERSION=$(curl -fsSL https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}')
+  ROS_APT_SOURCE_VERSION=$(latest_github_release_tag ros-infrastructure/ros-apt-source)
   if [[ -z ${ROS_APT_SOURCE_VERSION} ]]; then
-    printf "${RED}Could not look up the latest ros-apt-source version from GitHub (rate limited?).${NC}\n"
+    printf "${RED}Could not look up the latest ros-apt-source version from GitHub.${NC}\n"
     exit 1
   fi
   curl -fL -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.$(. /etc/os-release && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME}}")_all.deb"
@@ -338,7 +349,8 @@ if [[ -f ${HOME}/.zshrc ]]; then
 fi
 
 export NVM_SYMLINK_CURRENT=true
-NVM_TAG=$(curl -fsSL https://api.github.com/repos/nvm-sh/nvm/releases/latest | grep tag_name | cut -d '"' -f 4 | cut -d 'v' -f 2)
+NVM_TAG=$(latest_github_release_tag nvm-sh/nvm)
+NVM_TAG="${NVM_TAG#v}"
 NVM_VERSION_LATEST="${NVM_TAG//v/}"
 NVM_VERSION=None
 
