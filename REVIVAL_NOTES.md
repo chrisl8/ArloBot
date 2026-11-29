@@ -31,6 +31,13 @@ If something breaks, check here first to see whether one of these changes caused
 - `robot_launch.py` didn't actually pass our param files. It wrapped them in `TextSubstitution(text=str(PathJoinSubstitution(...)))`, and `str()` of a substitution object isn't a path. Nav2 was also given `slam_params_file` instead of `params_file`, and `'use_sim_time '` with a trailing space. So slam_toolbox and Nav2 both ran on their built-in defaults ("Parameter file path is not a file" warning). Fixed. **If mapping or navigation behaves differently than in 2024, this is why:** our `nav2_params.yaml` and `mapper_params_online_async.yaml` are now in effect for the first time.
 - Applying `nav2_params.yaml` exposed `CostCritic.consider_footprint: true` while the costmaps use `robot_radius`. That makes controller_server crash on startup. Set it to `false` (Arlo is round).
 - rosbridge was commented out of `robot_launch.py`, and nothing else started it, so the web UI and Node couldn't reach ROS on port 9090. Re-enabled it (using `AnyLaunchDescriptionSource` for its XML launch file).
+- `node/rosInterface.js` still used ROS 1 names, so once rosbridge was up its subscriptions failed. Changes:
+  - Message and service types are now `arlobot_interfaces/msg/...` and `arlobot_interfaces/srv/UnPlug`.
+  - Parameters are addressed as `/arlobot:ignoreProximity` and so on (rosapi's `<node>:<param>` form; propeller_node runs as `/arlobot`). Tested: setting one from Node makes propeller_node resend settings to the board.
+  - `mapName` is no longer polled, because no ROS 2 node has that parameter. `setParam('mapName')` still updates webModel.
+  - move_base topics became Nav2's: goals from `/goal_pose`, results from `/navigate_to_pose/_action/status` (`action_msgs/msg/GoalStatusArray`, status 4 = reached). Not tested yet; needs odometry.
+  - **Not ported:** nothing in ROS 2 publishes `/arlobot_safety/safetyStatus` or provides the `/arlobot_unplug` service. The ROS 1 `arlobot_safety` node is gone, so the web UI's unplug button does nothing.
+  - A few `Service /rosapi/get_param does not exist` errors right after ROS starts are a harmless race: Node polls before rosapi is ready.
 
 ## Hardware notes
 

@@ -16,32 +16,32 @@ const longDelay = personalData.rosLibDelay * 1000;
 
 // Define a list of ROS Parameters to monitor
 // NOTE: Add an instance to webModel if you want this sent to the web app!
+// ROS 2 parameters belong to a node, and rosapi wants them as '<node_name>:<param_name>'.
+// These are declared by propeller_node, which runs as the node '/arlobot'
+// and re-reads them every loop, sending changes to the Propeller board.
 const rosParameters = {
   ignoreCliffSensors: {
     param: webModel.rosParameters.ignoreCliffSensors,
     label: 'ignoreCliffSensors',
-    path: '/arlobot/ignoreCliffSensors',
+    path: '/arlobot:ignoreCliffSensors',
   },
   ignoreProximity: {
     param: webModel.rosParameters.ignoreProximity,
     label: 'ignoreProximity',
-    path: '/arlobot/ignoreProximity',
+    path: '/arlobot:ignoreProximity',
   },
   ignoreIRSensors: {
     param: webModel.rosParameters.ignoreIRSensors,
     label: 'ignoreIRSensors',
-    path: '/arlobot/ignoreIRSensors',
+    path: '/arlobot:ignoreIRSensors',
   },
   ignoreFloorSensors: {
     param: webModel.rosParameters.ignoreFloorSensors,
     label: 'ignoreFloorSensors',
-    path: '/arlobot/ignoreFloorSensors',
+    path: '/arlobot:ignoreFloorSensors',
   },
-  mapName: {
-    param: webModel.rosParameters.mapName,
-    label: 'mapName',
-    path: '/arlobot/mapname',
-  },
+  // mapName is not here: no ROS 2 node has a mapname parameter.
+  // setParam('mapName') still updates webModel, which is all loadMap.js uses it for.
 };
 
 function unplugRobot(value) {
@@ -97,7 +97,7 @@ function subscribeToActiveStatus() {
     const arlobotArloStatus = new ROSLIB.Topic({
       ros,
       name: '/arlo_status', // Obtain name by running 'rostopic list'
-      messageType: 'arlobot_ros/ArloStatus', // Obtain Type by running 'rostopic info <name>'
+      messageType: 'arlobot_interfaces/msg/ArloStatus', // Obtain Type by running 'rostopic info <name>'
     }); // Obtain message.??? by running 'rosmsg show <messageType>'
     arlobotArloStatus.subscribe((message) => {
       for (const key in message) {
@@ -111,8 +111,9 @@ function subscribeToActiveStatus() {
     const arlobotSafetyStatus = new ROSLIB.Topic({
       ros,
       name: '/arlobot_safety/safetyStatus', // Obtain name by running 'rostopic list'
-      messageType: 'arlobot_ros/ArloSafety', // Obtain Type by running 'rostopic info <name>'
+      messageType: 'arlobot_interfaces/msg/ArloSafety', // Obtain Type by running 'rostopic info <name>'
     }); // Obtain message.??? by running 'rosmsg show <messageType>'
+    // NOTE: Nothing publishes this in ROS 2 yet. The ROS 1 arlobot_safety node was not ported.
     arlobotSafetyStatus.subscribe((message) => {
       for (const key in message) {
         if (message.hasOwnProperty(key)) {
@@ -196,7 +197,9 @@ function subscribeToActiveStatus() {
     // THIS is where you put the subscription code:
     const moveBaseCurrentGoal = new ROSLIB.Topic({
       ros,
-      name: '/move_base/current_goal', // Obtain name by running 'rostopic list'
+      // Nav2 replaced move_base. bt_navigator takes goals from /goal_pose (RViz's "Nav2 Goal" tool publishes there).
+      // Goals sent straight to the navigate_to_pose action do not show up here.
+      name: '/goal_pose', // Obtain name by running 'ros2 topic list'
       messageType: 'geometry_msgs/PoseStamped', // Obtain Type by running 'rostopic info <name>'
     }); // Obtain message.??? by running 'rosmsg show <messageType>'
     moveBaseCurrentGoal.subscribe((message) => {
@@ -206,18 +209,36 @@ function subscribeToActiveStatus() {
 
     // TODO:
     //    2. Respond to reaching or failing goals with thing slike talking or lights or something.
+    // Nav2 reports goal results through the navigate_to_pose action's status topic.
+    // Each message lists recent goals; the last one is the newest.
+    // Status codes are from action_msgs/msg/GoalStatus.
+    const goalStatusText = {
+      0: 'Goal status unknown.',
+      1: 'Goal accepted.',
+      2: 'Navigating to goal.',
+      3: 'Canceling goal.',
+      4: 'Goal reached.',
+      5: 'Goal canceled.',
+      6: 'Goal aborted.',
+    };
+    let lastGoalStatus;
     const moveBaseResult = new ROSLIB.Topic({
       ros,
-      name: '/move_base/result', // Obtain name by running 'rostopic list'
-      messageType: 'move_base_msgs/MoveBaseActionResult', // Obtain Type by running 'rostopic info <name>'
-    }); // Obtain message.??? by running 'rosmsg show <messageType>'
+      name: '/navigate_to_pose/_action/status', // Obtain name by running 'ros2 topic list --include-hidden-topics'
+      messageType: 'action_msgs/msg/GoalStatusArray', // Obtain Type by running 'ros2 topic info <name>'
+    }); // Obtain message.??? by running 'ros2 interface show <messageType>'
     moveBaseResult.subscribe((message) => {
-      webModelFunctions.updateRosTopicItem('goalStatus', message.status.text);
-      if (
-        webModel.makeMapRunning &&
-        message.status.text === 'Goal reached.' &&
-        robotModel.lastGoalPose
-      ) {
+      if (!message.status_list || message.status_list.length === 0) {
+        return;
+      }
+      const { status } = message.status_list[message.status_list.length - 1];
+      if (status === lastGoalStatus) {
+        return;
+      }
+      lastGoalStatus = status;
+      const statusText = goalStatusText[status] || `Goal status ${status}.`;
+      webModelFunctions.updateRosTopicItem('goalStatus', statusText);
+      if (webModel.makeMapRunning && status === 4 && robotModel.lastGoalPose) {
         robotModel.mapMakingGoalList.push(robotModel.lastGoalPose);
         /*
           TODO:
@@ -264,8 +285,9 @@ function talkToROS() {
   // Set up services to use
   unplug = new ROSLIB.Service({
     ros,
+    // NOTE: Nothing provides this service in ROS 2 yet. The ROS 1 arlobot_safety node was not ported.
     name: '/arlobot_unplug', // rosservice list
-    serviceType: 'arlobot_ros/UnPlug', // rosservice info <service>
+    serviceType: 'arlobot_interfaces/srv/UnPlug', // rosservice info <service>
   });
 
   // Enumerate parameters to watch
