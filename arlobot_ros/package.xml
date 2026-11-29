@@ -22,7 +22,7 @@
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>joy</exec_depend>
   <exec_depend>teleop_twist_joy</exec_depend>
-  <exec_depend>rplidar_ros</exec_depend>
+  <!-- rplidar_ros is NOT listed: it is built from Slamtec's source by setup-jazzy.sh, and the apt package of the same name crashes on our A3. -->
   <!-- setup-jazzy.sh uses xacro to generate arlobot.urdf -->
   <exec_depend>xacro</exec_depend>
   <!-- Python modules used by propeller_node and friends -->

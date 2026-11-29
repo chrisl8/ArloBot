@@ -10,7 +10,7 @@ ROS2 **Jazzy** (Ubuntu 24.04, Raspberry Pi 4) software for a Parallax Arlo robot
 
 Code throughout the repo assumes these locations. Keep them in mind when editing or running anything:
 - Repo at `~/ArloBot` (e.g. `node/personalData.js`, `startpm2.sh`, `ros_rebuild.sh`). CI symlinks the workspace there.
-- ROS workspace at `~/ros2_ws`. `arlobot_ros` and `arlobot_interfaces` are **symlinked** into `~/ros2_ws/src/`, not copied.
+- ROS workspace at `~/ros2_ws`. `arlobot_ros`, `arlobot_interfaces` (and `~/rplidar_ros`, Slamtec's `ros2` branch; the apt `ros-jazzy-rplidar-ros` crashes on this A3) are **symlinked** into `~/ros2_ws/src/`, not copied.
 - Per-robot config in `~/.arlobot/`, chiefly `personalDataForBehavior.json`. The defaults/template are in `scripts/dotarlobot/personalDataForBehavior.json`. Node merges personal settings over these defaults, and shell scripts read the file with `jq`. New settings must be added to the template.
 - `scripts/` is added to `PATH` by the setup script. Scripts call each other by bare name (e.g. `ros_kill.sh`).
 

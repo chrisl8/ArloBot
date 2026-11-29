@@ -335,9 +335,23 @@ if ! [[ -e ${HOME}/${ROS2_WS}/src/arlobot_interfaces ]]; then
   ln -s "${HOME}/ArloBot/arlobot_interfaces" "${HOME}/${ROS2_WS}/src/"
 fi
 
-# 2026 revival: rplidar_ros is now installed from apt (ros-jazzy-rplidar-ros) via rosdep and package.xml,
-# instead of cloning https://github.com/Slamtec/rplidar_ros (ros2 branch) into ~/rplidar_ros and building it.
-# NOTE: If an old ~/ros2_ws/src/rplidar_ros symlink exists, it will still be built and will override the apt one.
+# Slamtec's own ros2 branch is built from source on purpose. The apt package ros-jazzy-rplidar-ros
+# is a different, older port (SDK 1.12, executable "rplidar_composition") that crashed with
+# "malloc(): invalid size" on this robot's A3 when tried during the 2026 revival.
+printf "\n${LIGHTBLUE}Slamtec RPLIDAR${NC}\n"
+if ! [[ -d ${HOME}/rplidar_ros ]]; then
+  cd "${HOME}"
+  git clone -b ros2 https://github.com/Slamtec/rplidar_ros.git
+else
+  cd "${HOME}/rplidar_ros"
+  git fetch
+  git checkout ros2
+  git pull
+fi
+
+if ! [[ -e ${HOME}/${ROS2_WS}/src/rplidar_ros ]]; then
+  ln -s "${HOME}/rplidar_ros" "${HOME}/${ROS2_WS}/src/rplidar_ros"
+fi
 
 printf "\n${YELLOW}[Installing dependencies for ROS build-from-source packages.]${NC}\n"
 cd "${HOME}/${ROS2_WS}"
