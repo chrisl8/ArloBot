@@ -27,7 +27,7 @@ function killROS(exitWhenDone) {
     });
     tts(`So long, and thanks for all the fish.`);
   }
-  const command = `${__dirname}/../scripts/kill_ros.sh`;
+  const command = `${__dirname}/../scripts/ros_kill.sh`;
   // It is rather catastrophic if this repeats!
   if (!webModel.killRosHasRun) {
     webModelFunctions.update('killRosHasRun', true);
@@ -36,9 +36,9 @@ function killROS(exitWhenDone) {
     // So make it clear to the user that they need to pick a map again.
     webModelFunctions.update('mapName', '');
     webModelFunctions.update('mapLoaded', false);
-    webModelFunctions.scrollingStatusUpdate('Running kill_ros.sh . . .');
+    webModelFunctions.scrollingStatusUpdate('Running ros_kill.sh . . .');
     // Logging to console too, because feedback on shutdown is nice.
-    console.log('Running kill_ros.sh . . .');
+    console.log('Running ros_kill.sh . . .');
     // and then also run the kill ROS command:
     const shutdownCommand = exec(command);
     shutdownCommand.stdout.on('data', (data) => {
@@ -53,9 +53,9 @@ function killROS(exitWhenDone) {
 
     shutdownCommand.on('close', (code) => {
       webModelFunctions.scrollingStatusUpdate(
-        `kill_ros.sh closed with code ${code}`,
+        `ros_kill.sh closed with code ${code}`,
       );
-      console.log(`kill_ros.sh closed with code ${code}`);
+      console.log(`ros_kill.sh closed with code ${code}`);
       if (exitWhenDone) {
         process.exit();
       } else {

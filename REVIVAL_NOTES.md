@@ -22,6 +22,15 @@ If something breaks, check here first to see whether one of these changes caused
 | Cron `@reboot` entry is appended to the existing crontab instead of replacing it | Bug fix | n/a |
 | Dropped the `chrisl8`-only diffs against `teb_local_planner` and `slam_toolbox` source checkouts | Those aren't built from source anymore. | n/a |
 
+## Other fixes
+
+- `node/killROS.js` called `scripts/kill_ros.sh`, which was renamed to `ros_kill.sh` in an earlier cleanup. The web UI's stop-ROS action failed with exit code 127.
+- `setup-jazzy.sh` discards local changes to the generated `arlobot_ros/arlobot.urdf` before `git pull`. Its header contains the install path, so it is always "modified" on any user other than `chrisl8`.
+
+## Expected log noise
+
+- pm2 `Robot-error.log`: `/usr/bin/import: not found ... Suspending screenshots.` This is expected because imagemagick is no longer installed. The Node code handles it.
+
 ## CI
 
 - `.github/workflows/setup-jazzy.yml` now also runs on pushes to `revival`, and passes `ARLOBOT_BRANCH` so the script installs the pushed branch's code instead of always cloning `jazzy`.
