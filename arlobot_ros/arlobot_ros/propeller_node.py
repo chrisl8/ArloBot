@@ -683,6 +683,10 @@ class PropellerComm(Node):
     def start(self):
         self._OdomStationaryBroadcaster.Start()
         self.startSerialPort()
+        # Runs the watchdog once a second. It was a blocking loop in ROS 1, and
+        # calling it in ROS 2 stopped rclpy.spin, so it was never called at all.
+        # Without it the stationary odometry fallback never turned on.
+        self._watchDogTimer = node.create_timer(1.0, self.watchDog)
 
     def startSerialPort(self):
         self.serialInterface.Start()
@@ -953,18 +957,19 @@ class PropellerComm(Node):
             )
 
     def watchDog(self):
-        while rclpy.ok():
-            # self.forwardTextToRosLog("watchDog")
+        # If the Propeller board stops sending odometry (e.g. the DHB-10 motor
+        # controller has no power), broadcast the last known position as
+        # stationary odometry so the odom -> base_footprint transform still
+        # exists for SLAM and Nav2.
+        self._odometry_broadcast_timeout += 1
+        if self._odometry_broadcast_timeout > self._odometry_broadcast_timeout_max:
+            if not self._broadcast_static_odometry:
+                node.get_logger().warn(
+                    "No odometry from the Propeller board: broadcasting stationary odometry"
+                )
+            self._broadcast_static_odometry = True
 
-            self._odometry_broadcast_timeout += 1
-            if self._odometry_broadcast_timeout > self._odometry_broadcast_timeout_max:
-                self._broadcast_static_odometry = True
-
-            self._getRosSettingsCompareAndSendToProp()
-
-            # self.r.sleep()
-            # TODO: This is NOT the right way to do this, but it works for now.
-            time.sleep(1)
+        self._getRosSettingsCompareAndSendToProp()
 
     # Consolidate "clear to go" requirements here.
     def _clear_to_go(self, forWhat):
@@ -995,9 +1000,7 @@ def main(args=None):
     try:
         propellerComm.start()
         node.get_logger().info("Propellerbot_node has started.")
-        # TODO Putting this watchDog here prevents spin from ever running.
-        # propellerComm.watchDog()
-        # TODO: Without spin running, subscribers don't work.
+        # watchDog runs on a timer created in start().
         rclpy.spin(node)
 
         # TODO: Perhaps we can move all code OUT of the watchdog to other places?
