@@ -142,17 +142,6 @@ async function main() {
 
   console.log(`Go to: http://${os.hostname()}:${personalData.webServerPort}/`);
 
-  // Run Firefox with this page on the local machine,
-  // to provide a "menu" on the robot!
-  if (personalData.launchBrowser) {
-    const runFirefox = new LaunchScript({
-      name: 'FireFox',
-      scriptName: '../scripts/runFirefox.sh',
-      scriptArguments: `http://${os.hostname()}:${personalData.webServerPort}/`,
-    });
-    runFirefox.start();
-  }
-
   cloudServerConnect();
 }
 

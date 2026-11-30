@@ -40,7 +40,6 @@
   "speechProgram": "spd-say",
   "web_folder": "~/ArloBot/website/build",
   "webServerPort": 8080,
-  "launchBrowser": true,
   "useQRcodes": false,
   "qrCameraName": "C615",
   "relays": {

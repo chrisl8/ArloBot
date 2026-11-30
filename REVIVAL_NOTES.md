@@ -43,6 +43,7 @@ If something breaks, check here first to see whether one of these changes caused
 - The web UI's Start ROS button died immediately: `node/index.js` still launched `scripts/start-robot.sh`, which was renamed to `ros_start.sh` in `877571f`. The spawn failed, and the behavior loop treated that as "ROS exited" and ran `ros_kill.sh`. Fixed.
   - pm2 doesn't get the login profile's `PATH`, so scripts that call each other by bare name failed under Node (`ros_kill.sh: command not found` from `ros_start.sh`'s cleanup). `index.js` now adds `scripts/` to `PATH` at startup.
   - ROS exits, launch errors and Start/Stop requests from the web page (with the client's address) are now always logged to `pm2 log`. Before, they only showed with debugging on, which is why this failure was silent.
+- Removed the on-robot kiosk browser: `node/index.js` launched `scripts/runFirefox.sh` when `launchBrowser` was true (the default), to show the web UI on a screen attached to the robot. The Pi is headless and Firefox isn't installed, so it just exited. Deleted the script, the code and the `launchBrowser` template setting. An old `launchBrowser` key left in a personal `~/.arlobot/personalDataForBehavior.json` is ignored. (`cypress-tests/.../0-2-siteStartupLayout.cy.js` still expects `launchBrowser:` on the page; those tests are already known to be stale.)
 
 ## Hardware notes
 
@@ -52,7 +53,6 @@ If something breaks, check here first to see whether one of these changes caused
   - The thread also explains why: without the change, the board's 5V regulator leaks USB power out through the barrel jack into the power distribution board's 5V line (one user measured 650mA).
 ## Expected log noise
 
-- pm2 `Robot-out.log`: `FireFox exited with code: 0` at startup. There's no screen, so the kiosk browser exits right away. Now visible because exits are always logged.
 - pm2 `Robot-error.log`: `/usr/bin/import: not found ... Suspending screenshots.` This is expected because imagemagick is no longer installed. The Node code handles it.
 
 ## CI
