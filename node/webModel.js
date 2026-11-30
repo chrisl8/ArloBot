@@ -17,7 +17,6 @@ module.exports = {
   ROSstart: false,
   ROSisRunning: false,
   killRosHasRun: false,
-  pluggedIn: true, // Assume the most restrictive setting.
   makeMap: false,
   makeMapRunning: false,
   idleTimeout: true,
@@ -196,7 +195,6 @@ module.exports = {
       alertBtnClass: 'btn-danger',
     },
   ],
-  unplugYourself: false, // Indicates that robot should unplug itself.
   wayPointNavigator: {
     wayPointName: null,
     goToWaypoint: false, // This is set true when we ask the robot to go somewhere

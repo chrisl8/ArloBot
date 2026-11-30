@@ -16,7 +16,6 @@ function pickRandomWaypoint() {
     webModel.ROSisRunning &&
     webModel.wayPoints.length > 1 && // If we only have 1, it hardly works.
     webModel.mapName !== '' &&
-    !webModel.pluggedIn &&
     !webModel.wayPointNavigator.goToWaypoint &&
     !robotModel.goToWaypointProcess.started &&
     getCmdVelIdleTime() > 2 // TODO: Set this time in a config or something.

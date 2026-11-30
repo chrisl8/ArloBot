@@ -17,7 +17,6 @@ const polling = require('./behaviors/polling');
 const startROS = require('./behaviors/startROS');
 const makeMap = require('./behaviors/makeMap');
 const loadMap = require('./behaviors/loadMap');
-const unPlugRobot = require('./behaviors/unPlugRobot');
 const goToWaypoint = require('./behaviors/goToWaypoint');
 const handlePowerWithoutROS = require('./behaviors/handlePowerWithoutROS');
 const pickRandomWaypoint = require('./behaviors/pickRandomWaypoint');
@@ -53,7 +52,6 @@ async function loop() {
     startROS,
     makeMap,
     loadMap,
-    unPlugRobot,
     goToWaypoint,
     pickRandomWaypoint,
     handlePowerWithoutROS,

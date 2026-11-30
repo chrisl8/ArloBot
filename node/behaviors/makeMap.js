@@ -27,15 +27,9 @@ async function makeMap() {
       //       the robot to an all 0 position. :shrug:
       //       It probably makes sense to ALWAYS set this as the "Dock" waypoint too.
       // TODO: It may be that simply setting w: 1.000 is all that is needed though, and the rest CAN be zero?
-      if (webModel.pluggedIn) {
-        webModelFunctions.behaviorStatusUpdate(
-          'Make Map: Robot is still plugged in!',
-        );
-      } else {
-        webModelFunctions.behaviorStatusUpdate(
-          'Make Map: Robot is ready to make a map.',
-        );
-      }
+      webModelFunctions.behaviorStatusUpdate(
+        'Make Map: Robot is ready to make a map.',
+      );
       return true;
     }
     webModelFunctions.update('status', 'Make Map is starting...');

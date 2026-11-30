@@ -222,24 +222,6 @@ async function start() {
       webModelFunctions.update('idleTimeout', true);
     });
 
-    // unplugYourself
-    socket.on('unplugYourself', () => {
-      // Setting the status means if we flip the switch before ROS
-      // is up, it should unplug once it is ready,
-      // but ONLY when the behavior tree is ready.
-      // TODO: Should unplugging be in the poll too?
-      webModelFunctions.update('unplugYourself', true);
-      // By calling the rosInterface here ,this allows us to unplug the robot
-      // any time ROS is running, even if the behavior tree isn't at a point
-      // where it wants to do this.
-      rosInterface.unplugRobot(true);
-    });
-    socket.on('doNotUnplugYourself', () => {
-      webModelFunctions.update('unplugYourself', false);
-      // Again, this lets us override the behavior tree ASAP if we need to.
-      rosInterface.unplugRobot(false);
-    });
-
     // ROS Parameters
     socket.on('monitorIR', () => {
       rosInterface.setParam('ignoreIRSensors', false);

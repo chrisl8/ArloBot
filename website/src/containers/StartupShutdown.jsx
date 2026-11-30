@@ -33,20 +33,6 @@ class StartupShutdown extends Component {
       );
     }
 
-    // Unplug yourself button
-    let unplugButtonClass = 'toggle';
-    let unplugButtonLeftSideLabelClass = 'toggler';
-    let unplugButtonRightSideLabelClass = 'toggler';
-    let unplugButtonValueToSend = 'doNotUnplugYourself';
-    if (this.props.unplugYourself) {
-      unplugButtonClass += ' toggle-on';
-      unplugButtonRightSideLabelClass += ' brightly-negative-text';
-    } else {
-      unplugButtonValueToSend = 'unplugYourself';
-      unplugButtonClass += ' toggle-off';
-      unplugButtonLeftSideLabelClass += ' brightly-positive-text';
-    }
-
     return (
       <div
         ref={(element) => {
@@ -89,29 +75,6 @@ class StartupShutdown extends Component {
               >
                 Reset Robot Server
               </button>
-              {this.props.pluggedIn === true && (
-                <div
-                  className="lcarish-toggle-button no-flex"
-                  id="unplug-yourself-button"
-                  onClick={() =>
-                    this.props.sendDataToRobot(unplugButtonValueToSend)
-                  }
-                >
-                  {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
-                  <label className={unplugButtonLeftSideLabelClass}>No</label>
-                  <div className={unplugButtonClass}>
-                    <input
-                      type="checkbox"
-                      className="check"
-                      checked={this.props.unplugYourself}
-                      readOnly
-                    />
-                    <span className="b switch">Unplug</span>
-                  </div>
-                  {/* eslint-disable-next-line jsx-a11y/label-has-associated-control */}
-                  <label className={unplugButtonRightSideLabelClass}>Yes</label>
-                </div>
-              )}
             </CardBody>
           </Collapse>
         </Card>

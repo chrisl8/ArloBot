@@ -37,10 +37,6 @@ module.exports = function () {
         // THESE items will only be triggered ONCE per run via a QR code!
         // to avoid fighting the robot when he is at the "initial" station.
         if (!webModel.hasSetupViaQRcode) {
-          if (qrJSONstring.unplugYourself) {
-            webModel.hasSetupViaQRcode = true;
-            webModel.unplugYourself = qrJSONstring.unplugYourself;
-          }
           if (qrJSONstring.ROSstart) {
             webModel.hasSetupViaQRcode = true;
             webModel.ROSstart = qrJSONstring.ROSstart;

@@ -77,9 +77,7 @@ class AccordionGroup extends Component {
 
   render() {
     const displayScanSource =
-      [
-        this.props.personalData.hasRPLIDAR,
-      ].filter((entry) => entry).length > 1;
+      [this.props.personalData.hasRPLIDAR].filter((entry) => entry).length > 1;
     return (
       <>
         <Status
@@ -131,8 +129,6 @@ class AccordionGroup extends Component {
           toggle={this.toggle}
           ROSisRunning={this.props.ROSisRunning}
           ROSstart={this.props.ROSstart}
-          unplugYourself={this.props.unplugYourself}
-          pluggedIn={this.props.pluggedIn}
           sendDataToRobot={this.props.sendDataToRobot}
           handleUpdateStartupElement={this.handleUpdateStartupElement}
         />
@@ -160,7 +156,6 @@ class AccordionGroup extends Component {
             mapList={this.props.mapList}
             wayPoints={this.props.wayPoints}
             sendDataToRobot={this.props.sendDataToRobot}
-            pluggedIn={this.props.pluggedIn}
             navigationInProgress={this.props.navigationInProgress}
             lastNavigationResult={this.props.lastNavigationResult}
             wayPointName={this.props.wayPointName}
@@ -172,7 +167,6 @@ class AccordionGroup extends Component {
             ROSisRunning={this.props.ROSisRunning}
             openGroup={this.openGroup}
             RosService={this.props.RosService}
-            pluggedIn={this.props.pluggedIn}
             sendDataToRobot={this.props.sendDataToRobot}
           />
         )}

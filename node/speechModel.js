@@ -190,28 +190,6 @@ const speechModel = {
         },
       },
     },
-    pluggedIn: {
-      repeatInterval: 0,
-      spacing: 0,
-      true: {
-        thingsToSay: {
-          repeat: true,
-          thankYou: {
-            text: 'Thank you for plugging me in.',
-            weight: 100,
-          },
-        },
-      },
-      false: {
-        thingsToSay: {
-          repeat: true,
-          thankYou: {
-            text: 'Thank you for unplugging me.',
-            weight: 100,
-          },
-        },
-      },
-    },
     mostRecentArrival: {
       repeatInterval: 0,
       spacing: 0,

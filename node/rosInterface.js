@@ -7,8 +7,6 @@ const robotModel = require('./robotModel');
 // Set last movement to now to initiate the idle timer
 robotModel.lastMovementTime = Date.now();
 
-let unplug;
-
 // Copied from arloweb.js
 /** @namespace personalData.rosLibDelay */
 let ros; // Empty global for actual connection.
@@ -43,21 +41,6 @@ const rosParameters = {
   // mapName is not here: no ROS 2 node has a mapname parameter.
   // setParam('mapName') still updates webModel, which is all loadMap.js uses it for.
 };
-
-function unplugRobot(value) {
-  if (unplug) {
-    // noinspection JSIgnoredPromiseFromCall
-    tts('Unplugging myself now.');
-    const unplugRequest = new ROSLIB.ServiceRequest({
-      // args from rosservice info <service>
-      unplug: value, // Note javaScript uses true not True for bool
-    });
-    unplug.callService(unplugRequest, (result) => {
-      console.log(result);
-      // webModelFunctions.scrollingStatusUpdate(result);
-    });
-  }
-}
 
 function closeDeadROSConnection() {
   // TODO: Does this ever happen?
@@ -100,21 +83,6 @@ function subscribeToActiveStatus() {
       messageType: 'arlobot_interfaces/msg/ArloStatus', // Obtain Type by running 'rostopic info <name>'
     }); // Obtain message.??? by running 'rosmsg show <messageType>'
     arlobotArloStatus.subscribe((message) => {
-      for (const key in message) {
-        if (message.hasOwnProperty(key)) {
-          webModelFunctions.updateRosTopicItem(key, message[key]);
-        }
-      }
-    });
-
-    // THIS is where you put the subscription code:
-    const arlobotSafetyStatus = new ROSLIB.Topic({
-      ros,
-      name: '/arlobot_safety/safetyStatus', // Obtain name by running 'rostopic list'
-      messageType: 'arlobot_interfaces/msg/ArloSafety', // Obtain Type by running 'rostopic info <name>'
-    }); // Obtain message.??? by running 'rosmsg show <messageType>'
-    // NOTE: Nothing publishes this in ROS 2 yet. The ROS 1 arlobot_safety node was not ported.
-    arlobotSafetyStatus.subscribe((message) => {
       for (const key in message) {
         if (message.hasOwnProperty(key)) {
           webModelFunctions.updateRosTopicItem(key, message[key]);
@@ -282,14 +250,6 @@ function talkToROS() {
   // Each topic function will do its own checking to see if the topic is live or not.
   setTimeout(subscribeToActiveStatus, longDelay); // Start with a slight delay
 
-  // Set up services to use
-  unplug = new ROSLIB.Service({
-    ros,
-    // NOTE: Nothing provides this service in ROS 2 yet. The ROS 1 arlobot_safety node was not ported.
-    name: '/arlobot_unplug', // rosservice list
-    serviceType: 'arlobot_interfaces/srv/UnPlug', // rosservice info <service>
-  });
-
   // Enumerate parameters to watch
   for (const prop in rosParameters) {
     if (rosParameters.hasOwnProperty(prop)) {
@@ -363,4 +323,3 @@ function start() {
 
 exports.start = start;
 exports.setParam = setParam;
-exports.unplugRobot = unplugRobot;

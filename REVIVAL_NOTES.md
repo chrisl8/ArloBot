@@ -36,8 +36,10 @@ If something breaks, check here first to see whether one of these changes caused
   - Parameters are addressed as `/arlobot:ignoreProximity` and so on (rosapi's `<node>:<param>` form; propeller_node runs as `/arlobot`). Tested: setting one from Node makes propeller_node resend settings to the board.
   - `mapName` is no longer polled, because no ROS 2 node has that parameter. `setParam('mapName')` still updates webModel.
   - move_base topics became Nav2's: goals from `/goal_pose`, results from `/navigate_to_pose/_action/status` (`action_msgs/msg/GoalStatusArray`, status 4 = reached). Not tested yet; needs odometry.
-  - **Not ported:** nothing in ROS 2 publishes `/arlobot_safety/safetyStatus` or provides the `/arlobot_unplug` service. The ROS 1 `arlobot_safety` node is gone, so the web UI's unplug button does nothing.
   - A few `Service /rosapi/get_param does not exist` errors right after ROS starts are a harmless race: Node polls before rosapi is ready.
+- **Removed the "plugged in" / self-unplug feature** from Node and the website: the `unPlugRobot` behavior, the Unplug toggle, `webModel.pluggedIn`/`unplugYourself`, the `/arlobot_unplug` service client, the `/arlobot_safety/safetyStatus` subscription, the QR-code `unplugYourself` option and the "Thank you for (un)plugging me" speech. The ROS 1 `arlobot_safety` node that backed it was never ported. **We now assume the robot is unplugged whenever it's being driven.** If auto-docking is built later, it gets designed fresh.
+  - Side effect: `webModel.pluggedIn` defaulted to `true` and nothing set it false in ROS 2, so waypoint navigation (`goToWaypoint`, `pickRandomWaypoint`, the web UI's destination list) was always disabled and Make Map said "Robot is still plugged in!". Those now run.
+  - Left alone: the `pluggedIn` field in the Propeller serial settings packet (`propeller_node` param, `ros_prep.sh`, firmware). It is always `false`; removing it would mean a protocol change on both sides.
 
 ## Hardware notes
 

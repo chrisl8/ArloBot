@@ -13,8 +13,6 @@ module.exports = {
     isAsleep: false,
   },
   whereAmITextSent: false,
-  unplugMeTextSent: false,
-  fullyCharged: false,
   webCamInUse: false,
   gettingQrCode: false,
   initialPoseSet: false,

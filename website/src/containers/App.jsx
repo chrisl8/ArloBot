@@ -94,8 +94,6 @@ class App extends Component {
             laptopBatteryPercentage={
               this.state.webModel.laptopBatteryPercentage
             }
-            laptopFullyCharged={this.state.webModel.laptopFullyCharged}
-            pluggedIn={this.state.webModel.pluggedIn}
             mapName={this.state.webModel.mapName}
             mapLoaded={this.state.webModel.mapLoaded}
             debugging={this.state.webModel.debugging}
@@ -139,7 +137,6 @@ class App extends Component {
             navigationInProgress={this.state.webModel.navigationInProgress}
             lastNavigationResult={this.state.webModel.lastNavigationResult}
             wayPointName={this.state.webModel.wayPointNavigator.wayPointName}
-            unplugYourself={this.state.webModel.unplugYourself}
             scrollingStatus={this.state.webModel.scrollingStatus}
             logStreamerRunning={this.state.webModel.logStreamerRunning}
             RosService={this.RosService}

@@ -173,8 +173,7 @@ class Navigation extends Component {
                   </div>
                 )}
 
-              {!this.props.pluggedIn &&
-                !this.props.navigationInProgress &&
+              {!this.props.navigationInProgress &&
                 Boolean(this.props.mapName) !== '' &&
                 Boolean(this.props.mapLoaded) &&
                 Boolean(this.props.wayPoints.length) > 0 && (
@@ -190,20 +189,6 @@ class Navigation extends Component {
                     >
                       Return to Map Zero Point
                     </button>
-                  </div>
-                )}
-
-              {this.props.pluggedIn &&
-                Boolean(this.props.mapName) !== '' &&
-                Boolean(this.props.mapLoaded) &&
-                Boolean(this.props.wayPoints.length) > 0 && (
-                  <div>
-                    <p>
-                      <strong>
-                        Waypoint navigation is disabled while robot is plugged
-                        in.
-                      </strong>
-                    </p>
                   </div>
                 )}
 

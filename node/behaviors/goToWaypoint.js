@@ -120,11 +120,7 @@ async function goToWaypoint() {
     console.log('Go to Waypoint: RUNNING');
     return false;
   }
-  if (
-    webModel.ROSisRunning &&
-    !webModel.pluggedIn &&
-    webModel.wayPointNavigator.goToWaypoint
-  ) {
+  if (webModel.ROSisRunning && webModel.wayPointNavigator.goToWaypoint) {
     // IF the process is supposed to start, but wasn't,
     // then run it:
     webModelFunctions.update('lastNavigationResult', false);
