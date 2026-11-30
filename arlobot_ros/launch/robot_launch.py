@@ -3,7 +3,8 @@ from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource, AnyLaunchDescriptionSource
 from launch.substitutions import TextSubstitution, EnvironmentVariable, PathJoinSubstitution
-from launch_ros.actions import Node, SetRemap, SetParametersFromFile
+from launch_ros.actions import Node, SetRemap, SetParametersFromFile, ComposableNodeContainer
+from launch_ros.descriptions import ComposableNode
 from launch_ros.substitutions import FindPackageShare
 from ament_index_python.packages import get_package_share_directory
 
@@ -45,6 +46,33 @@ def generate_launch_description():
     urdf = os.path.join(get_package_share_directory('arlobot_ros'), 'arlobot.urdf')
     with open(urdf, 'r') as infp:
         robot_description = infp.read()
+
+    # Nav2: only the servers we use, composed into one process.
+    # Each Nav2 server as its own process (navigation_launch.py's default) cost
+    # 20-25% of a Pi 4 core apiece even while idle, mostly per-process DDS and
+    # executor overhead. Left out: smoother_server (the default behavior trees
+    # don't use it), route_server, waypoint_follower and docking_server.
+    nav2_params = os.path.join(get_package_share_directory('arlobot_ros'), 'param', 'nav2_params.yaml')
+    nav2_servers = [
+        # (package, plugin, node name, extra remappings)
+        ('nav2_controller', 'nav2_controller::ControllerServer', 'controller_server', [('cmd_vel', 'cmd_vel_nav')]),
+        ('nav2_planner', 'nav2_planner::PlannerServer', 'planner_server', []),
+        ('nav2_behaviors', 'behavior_server::BehaviorServer', 'behavior_server', [('cmd_vel', 'cmd_vel_nav')]),
+        ('nav2_bt_navigator', 'nav2_bt_navigator::BtNavigator', 'bt_navigator', []),
+        # cmd_vel_nav -> velocity_smoother -> cmd_vel_smoothed -> collision_monitor -> nav_vel -> twist_mux
+        ('nav2_velocity_smoother', 'nav2_velocity_smoother::VelocitySmoother', 'velocity_smoother', [('cmd_vel', 'cmd_vel_nav')]),
+        ('nav2_collision_monitor', 'nav2_collision_monitor::CollisionMonitor', 'collision_monitor', []),
+    ]
+    nav2_nodes = [
+        ComposableNode(package=package, plugin=plugin, name=name, parameters=[nav2_params], remappings=remappings)
+        for package, plugin, name, remappings in nav2_servers
+    ]
+    nav2_nodes.append(ComposableNode(
+        package='nav2_lifecycle_manager',
+        plugin='nav2_lifecycle_manager::LifecycleManager',
+        name='lifecycle_manager_navigation',
+        parameters=[{'autostart': True, 'node_names': [name for _, _, name, _ in nav2_servers]}],
+    ))
 
     # For teleop_twist_joy
     joy_node_config_filepath = [
@@ -150,21 +178,17 @@ def generate_launch_description():
                 },
             ]
         ),
-        # Navigation via NAV2
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(get_package_share_directory(
-                    'nav2_bringup'), 'launch/navigation_launch.py')
-            ),
-            launch_arguments={
-                'use_sim_time': 'false',
-                'use_respawn': 'true',
-                'params_file': PathJoinSubstitution([
-                    FindPackageShare('arlobot_ros'),
-                    'param',
-                    'nav2_params.yaml'
-                ])
-            }.items()
+        # Navigation via NAV2 (see nav2_nodes above)
+        ComposableNodeContainer(
+            package='rclcpp_components',
+            # "isolated" gives each server its own executor thread, as Nav2's own bringup does.
+            executable='component_container_isolated',
+            name='nav2_container',
+            namespace='',
+            output='screen',
+            respawn=True,
+            respawn_delay=2.0,
+            composable_node_descriptions=nav2_nodes,
         ),
 
         # SLAM via slam_toolbox
