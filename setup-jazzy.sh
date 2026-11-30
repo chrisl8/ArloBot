@@ -531,18 +531,6 @@ fi
 if [[ "${USER}" == chrisl8 ]]; then
   # NOTE: It is OK if this section "crashes" the script on a failure,
   # because it ONLY runs for me, not end users.
-  if ! [[ -d /home/robotStatusUser ]]; then
-    printf "\n${YELLOW}[Adding robotStatusUser.]${NC}\n"
-    printf "${GREEN}(This is NOT required for Arlobot, just a personal thing.)${NC}\n"
-    sudo useradd -m robotStatusUser
-    printf "${GREEN}Be sure to add your key to ${HOME}robotStatusUser/.ssh/authorized_keys${NC}\n"
-    printf "${GREEN}for anyone who needs to use it!${NC}\n"
-    printf "${RED}sudo su - robotStatusUser${NC}\n"
-    printf "${RED}mkdir .ssh${NC}\n"
-    printf "${RED}vim .ssh/authorized_keys${NC}\n"
-    printf "${GREEN}(This is NOT required for Arlobot, just a personal thing.)${NC}\n"
-  fi
-
   # Special notices for the developer himself to keep his stuff up to date. =)
   cd "${HOME}/ArloBot/node"
   printf "\n${RED}[Hey ${USER} please make sure the below items are up to date!]${NC}\n"

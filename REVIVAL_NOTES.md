@@ -20,6 +20,7 @@ If something breaks, check here first to see whether one of these changes caused
 | New `ARLOBOT_BRANCH` env var (default `jazzy`) picks the branch to clone/checkout | So a branch like `revival` can be installed and tested. | Running the script without it checks out `jazzy`. |
 | Latest-release lookups for ros-apt-source and nvm use the `github.com/<repo>/releases/latest` redirect instead of api.github.com. Fixed the `curl -s curl -s` typo. Fails clearly if the lookup fails and nvm isn't installed. Defined the missing `BRIGHT_MAGENTA` color. | The API's unauthenticated rate limit made the first CI run fail with a 403. | If a lookup fails, check that github.com is reachable from the machine. |
 | Cron `@reboot` entry is appended to the existing crontab instead of replacing it | Bug fix | n/a |
+| Removed the `chrisl8`-only `robotStatusUser` account creation | It made an empty login account "for anyone who needs to use it". Nothing in the robot uses it, and the owner no longer remembers its purpose. | n/a |
 | Dropped the `chrisl8`-only diffs against `teb_local_planner` and `slam_toolbox` source checkouts | Those aren't built from source anymore. | n/a |
 
 ## Other fixes
@@ -53,6 +54,12 @@ If something breaks, check here first to see whether one of these changes caused
 - **History: the Activity Board used to not run on USB power.** In 2015 the board's FT231X USB chip was reprogrammed so the Arlo power distribution board's switch turns everything off (blog: https://blog.ekpyroticfrood.net/ancient-history/2015/prevent-propeller-activity-board-from-running-on-usb-power/). In the FT231X EEPROM, CBUS pin **C0** was changed from `BCD_Charger#` to `Tristate` (no power from USB chargers) and **C1** from `PWREN#` to `Tristate` (no power from a computer's USB port). With only USB connected, `/dev/ttyUSB0` still appears, because the FTDI chip runs on USB power, but the Propeller is unpowered and silent: no `Propeller Activity Board Started`, no Ready packets. To test on the bench, power it through the barrel jack, or with the Arlo board switched on.
   - **To undo it:** set C0 back to `BCD_Charger#` and C1 back to `PWREN#`. Parallax's instructions use FTDI's FT_PROG on Windows. The forum thread with the full steps is saved as `PropellerCodeForArloBot/docs/Activity-Board-disable-USB-power-Parallax-forum-2015.pdf`. The original URL (https://forums.parallax.com/discussion/160774/reverse-power-flow-in-arlo-power-supply) blocks automated tools.
   - The thread also explains why: without the change, the board's 5V regulator leaks USB power out through the barrel jack into the power distribution board's 5V line (one user measured 650mA).
+
+## To check once batteries are in
+
+- **USB relay board:** it is physically mounted, but it's unknown whether anything is wired through it. `useUSBrelay` is `false` on twoflower, and the setup script no longer installs `pylibftdi` or the udev rule (see the table above). It may matter for the DHB-10 motor controller, which used to need an occasional power cycle to start working. If the DHB-10 hangs, check whether the relay board powers it before deciding whether to keep that code.
+- **USB power on the Activity Board:** see the open decision under Hardware notes.
+
 ## CI
 
 - `.github/workflows/setup-jazzy.yml` now also runs on pushes to `revival`, and passes `ARLOBOT_BRANCH` so the script installs the pushed branch's code instead of always cloning `jazzy`.
