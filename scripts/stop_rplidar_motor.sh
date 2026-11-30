@@ -19,17 +19,9 @@ if pgrep -f rplidar_node >/dev/null; then
   exit 0
 fi
 
-# Grab and save the path to this script
-# http://stackoverflow.com/a/246128
-SOURCE="${BASH_SOURCE[0]}"
-while [ -h "$SOURCE" ]; do # resolve $SOURCE until the file is no longer a symlink
-  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
-  SOURCE="$(readlink "$SOURCE")"
-  [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE" # if $SOURCE was a relative symlink, we need to resolve it relative to the path where the symlink file was located
-done
-SCRIPTDIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
-
-RPLIDAR_PORT=$("${SCRIPTDIR}/find_RPLIDAR.sh")
+# Find the port directly rather than with find_RPLIDAR.sh, which needs node on
+# the PATH. Same USB ID that find_RPLIDAR.sh looks for.
+RPLIDAR_PORT=$(readlink -f /dev/serial/by-id/*CP2102_USB_to_UART_Bridge_Controller* 2>/dev/null | head -1)
 if ! [[ ${RPLIDAR_PORT} == /dev/* ]]; then
   echo "RPLIDAR not found."
   exit 0
@@ -43,31 +35,23 @@ import time
 
 import serial
 
-
-def packet(cmd, payload=b""):
-    """RPLIDAR command: 0xA5, cmd, [size, payload], checksum (XOR of all bytes)."""
-    data = bytes([0xA5, cmd])
-    if payload:
-        data += bytes([len(payload)]) + payload
-        checksum = 0
-        for byte in data:
-            checksum ^= byte
-        data += bytes([checksum])
-    return data
-
-
-port = serial.Serial(sys.argv[1], int(sys.argv[2]), timeout=1)
-# Stop scanning first, as the SDK does before changing the motor speed.
-port.write(packet(0x25))  # STOP
+# These are the exact bytes and timing Slamtec's SDK uses to stop the A3
+# (captured with strace from rplidar_node's /stop_motor service).
+#
+# DTR must be cleared, as the SDK does right after opening the port: the A3
+# ignores the motor PWM command while DTR is asserted, and pyserial asserts
+# DTR on open by default.
+port = serial.Serial()
+port.port = sys.argv[1]
+port.baudrate = int(sys.argv[2])
+port.timeout = 1
+port.dtr = False
+port.open()
 time.sleep(0.05)
-# Different models use different motor controls, so send all of them.
-# Unsupported commands are ignored by the lidar.
-port.write(packet(0xA8, b"\x00\x00"))  # HQ_MOTOR_SPEED_CTRL: 0 rpm (A3 and newer)
+port.write(b"\xa5\x25")  # STOP scanning
+time.sleep(0.1)
+port.write(b"\xa5\xf0\x02\x00\x00\x57")  # SET_MOTOR_PWM 0
 time.sleep(0.05)
-port.write(packet(0xF0, b"\x00\x00"))  # SET_MOTOR_PWM: 0 (A2 with accessory board)
-time.sleep(0.05)
-port.dtr = True  # A1 and older A2: DTR high turns the motor off
-port.flush()
 port.close()
 print(f"Sent motor stop to RPLIDAR on {sys.argv[1]}")
 PYTHON
