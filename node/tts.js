@@ -91,7 +91,8 @@ async function tts(sound) {
   // Send 'sound' to myself via Pushover
   // TODO: Replace this with call to pushMe.js
   if (
-    personalData.pushover.USER !== '' &&
+    personalData.pushover.USER &&
+    personalData.pushover.TOKEN &&
     sound !== '' &&
     sound !== undefined &&
     sound !== null
@@ -99,13 +100,16 @@ async function tts(sound) {
     const p = new Push({
       user: personalData.pushover.USER,
       token: personalData.pushover.TOKEN,
+      // Without onerror the library throws on any API error, which crashes Node
+      // (and Node's exit handler then kills ROS).
+      onerror: (err) => console.log(`Pushover error: ${err}`),
     });
     const msg = {
       message: sound,
       sound: personalData.pushover.sound,
       priority: -1,
     };
-    p.send(msg); // Silent with no error reporting
+    p.send(msg);
   }
 }
 
