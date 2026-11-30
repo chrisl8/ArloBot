@@ -44,6 +44,7 @@ If something breaks, check here first to see whether one of these changes caused
   - pm2 doesn't get the login profile's `PATH`, so scripts that call each other by bare name failed under Node (`ros_kill.sh: command not found` from `ros_start.sh`'s cleanup). `index.js` now adds `scripts/` to `PATH` at startup.
   - ROS exits, launch errors and Start/Stop requests from the web page (with the client's address) are now always logged to `pm2 log`. Before, they only showed with debugging on, which is why this failure was silent.
 - Removed the on-robot kiosk browser: `node/index.js` launched `scripts/runFirefox.sh` when `launchBrowser` was true (the default), to show the web UI on a screen attached to the robot. The Pi is headless and Firefox isn't installed, so it just exited. Deleted the script, the code and the `launchBrowser` template setting. An old `launchBrowser` key left in a personal `~/.arlobot/personalDataForBehavior.json` is ignored. (`cypress-tests/.../0-2-siteStartupLayout.cy.js` still expects `launchBrowser:` on the page; those tests are already known to be stale.)
+- Removed desktop screenshots: `node/saveScreenShotForWeb.js` grabbed the robot's X desktop with imagemagick every polling cycle for the web page's Video card ("Desktop Screenshot"). The Pi is headless, so it only ever logged "This system does NOT appear to have a screen ... Suspending screenshots." The Video card now shows only when `camera0` is set (camera feature is still an open question, and its Node toggle handler is already gone).
 
 ## Hardware notes
 
@@ -51,10 +52,6 @@ If something breaks, check here first to see whether one of these changes caused
 - **History: the Activity Board used to not run on USB power.** In 2015 the board's FT231X USB chip was reprogrammed so the Arlo power distribution board's switch turns everything off (blog: https://blog.ekpyroticfrood.net/ancient-history/2015/prevent-propeller-activity-board-from-running-on-usb-power/). In the FT231X EEPROM, CBUS pin **C0** was changed from `BCD_Charger#` to `Tristate` (no power from USB chargers) and **C1** from `PWREN#` to `Tristate` (no power from a computer's USB port). With only USB connected, `/dev/ttyUSB0` still appears, because the FTDI chip runs on USB power, but the Propeller is unpowered and silent: no `Propeller Activity Board Started`, no Ready packets. To test on the bench, power it through the barrel jack, or with the Arlo board switched on.
   - **To undo it:** set C0 back to `BCD_Charger#` and C1 back to `PWREN#`. Parallax's instructions use FTDI's FT_PROG on Windows. The forum thread with the full steps is saved as `PropellerCodeForArloBot/docs/Activity-Board-disable-USB-power-Parallax-forum-2015.pdf`. The original URL (https://forums.parallax.com/discussion/160774/reverse-power-flow-in-arlo-power-supply) blocks automated tools.
   - The thread also explains why: without the change, the board's 5V regulator leaks USB power out through the barrel jack into the power distribution board's 5V line (one user measured 650mA).
-## Expected log noise
-
-- pm2 `Robot-error.log`: `/usr/bin/import: not found ... Suspending screenshots.` This is expected because imagemagick is no longer installed. The Node code handles it.
-
 ## CI
 
 - `.github/workflows/setup-jazzy.yml` now also runs on pushes to `revival`, and passes `ARLOBOT_BRANCH` so the script installs the pushed branch's code instead of always cloning `jazzy`.

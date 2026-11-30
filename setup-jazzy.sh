@@ -286,7 +286,7 @@ PACKAGE_TO_INSTALL_LIST+=(expect)
 # Add them back if the matching feature is revived:
 #   xvfb          - Cypress tests (Cypress is no longer installed on the robot)
 #   moreutils     - sponge, only used by scripts/log-watcher.sh (log.io)
-#   imagemagick   - desktop screenshots for the website (node/saveScreenShotForWeb.js), robot is headless
+#   imagemagick   - was for desktop screenshots for the website (saveScreenShotForWeb.js, since removed)
 #   fswebcam      - camera streaming to the website
 #   zbar-tools    - QR code reading (useQRcodes)
 #   python3-pip, libftdi1-dev + "pip3 install pylibftdi --break-system-packages"

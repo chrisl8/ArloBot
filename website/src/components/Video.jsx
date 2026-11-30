@@ -4,9 +4,6 @@ import boolToOnOff from '../utils/boolToOnOff';
 
 const Video = (props) => {
   let cardTitle = 'Video - Camera Off';
-  if (!props.personalData.camera0) {
-    cardTitle = 'Desktop Screenshot';
-  }
   if (props.cameraOn) {
     cardTitle = (
       <span>
@@ -22,14 +19,7 @@ const Video = (props) => {
     cameraBadgeClass = 'badge rounded-pill bg-dark';
   }
 
-  let { videoSource } = props;
-  // For running the web server locally for testing
-  if (
-    window.location.hostname === 'localhost' &&
-    videoSource.substring(0, 7) === 'xscreen'
-  ) {
-    videoSource = `${props.robotURL}/${props.videoSource}`;
-  }
+  const { videoSource } = props;
 
   return (
     <Card id="video-card" className="card-title">

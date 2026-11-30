@@ -10,7 +10,6 @@ const personalData = require('../personalData');
 const robotModel = require('../robotModel');
 const speechEngine = require('../speechEngine');
 const getQRcodes = require('../getQRcodes');
-const saveScreenShotForWeb = require('../saveScreenShotForWeb');
 const howManySecondsSince = require('../howManySecondsSince');
 const getCmdVelIdleTime = require('../getCmdVelIdleTime');
 
@@ -43,11 +42,6 @@ async function polling() {
     // seconds
     // noinspection ES6MissingAwait
     publishRobotURL.updateRobotURL();
-  }
-  if (intervalCount === intervalTop) {
-    if (!webModel.cameraOn) {
-      saveScreenShotForWeb();
-    }
   }
   if (webModel.checkUsbRelayBank) {
     webModelFunctions.update('checkUsbRelayBank', false);

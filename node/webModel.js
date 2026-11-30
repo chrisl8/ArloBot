@@ -8,7 +8,7 @@ module.exports = {
   robotName: 'ArloBot', // This will be overridden by personalData in index.js,
   cloudServerConnected: false,
   lastUpdateTime: 0,
-  videoSource: 'xscreen.png',
+  videoSource: '',
   debugging: false,
   logConsoleMessages: false, // Like debugging but ONLY for LaunchScript function
   logBehaviorMessages: false,

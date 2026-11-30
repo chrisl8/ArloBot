@@ -101,7 +101,6 @@ class App extends Component {
             logBehaviorMessages={this.state.webModel.logBehaviorMessages}
             logOtherMessages={this.state.webModel.logOtherMessages}
             logTalkAboutEvents={this.state.webModel.logTalkAboutEvents}
-            thisSystemHasAScreen={this.state.webModel.thisSystemHasAScreen}
             camera0={this.state.personalData.camera0}
             cameraOn={this.state.webModel.cameraOn}
             videoSource={this.state.webModel.videoSource}

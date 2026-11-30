@@ -170,7 +170,7 @@ class AccordionGroup extends Component {
             sendDataToRobot={this.props.sendDataToRobot}
           />
         )}
-        {Boolean(this.props.thisSystemHasAScreen || this.props.camera0) && (
+        {Boolean(this.props.camera0) && (
           <Video
             isOpen={this.state.videoIsOpen}
             toggle={this.toggle}
