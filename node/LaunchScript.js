@@ -89,10 +89,7 @@ class LaunchScript {
       }
     });
     this.process.on('error', (err) => {
-      if (webModel.debugging && webModel.logConsoleMessages) {
-        /* istanbul ignore next */
-        console.log(`${this.name} error:${err}`);
-      }
+      console.log(`${this.name} error:${err}`);
       webModelFunctions.scrollingStatusUpdate(
         `${this.name} process error: ${err}`,
       );
@@ -104,10 +101,8 @@ class LaunchScript {
       this.exitCode = code;
       this.hasExited = true;
       this.startupComplete = true;
-      if (webModel.debugging && webModel.logConsoleMessages) {
-        /* istanbul ignore next */
-        console.log(`${this.name} exited with code: ${code}`);
-      }
+      // Always logged: an unexpected exit is the first thing to look for when something "just dies".
+      console.log(`${this.name} exited with code: ${code}`);
       if (this.callback) {
         this.callback();
       }

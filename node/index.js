@@ -2,6 +2,14 @@
 //       https://www.npmjs.com/package/0x
 
 const os = require('os');
+const path = require('path');
+
+// The scripts call each other by bare name (e.g. ros_kill.sh), and pm2 does not
+// get the login profile's PATH, so make sure scripts/ is on it for every child process.
+const scriptsDir = path.join(__dirname, '..', 'scripts');
+if (!process.env.PATH.split(':').includes(scriptsDir)) {
+  process.env.PATH = `${process.env.PATH}:${scriptsDir}`;
+}
 const personalData = require('./personalData');
 // We *DO* need webModel, don't remove it.
 // eslint-disable-next-line no-unused-vars
@@ -101,7 +109,7 @@ async function main() {
 
   robotModel.RosProcess = new LaunchScript({
     name: 'ROS',
-    scriptName: '../scripts/start-robot.sh',
+    scriptName: '../scripts/ros_start.sh',
     successString: ']: Propellerbot_node has started.',
   });
 

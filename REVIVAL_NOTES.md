@@ -40,6 +40,9 @@ If something breaks, check here first to see whether one of these changes caused
 - **Removed the "plugged in" / self-unplug feature** from Node and the website: the `unPlugRobot` behavior, the Unplug toggle, `webModel.pluggedIn`/`unplugYourself`, the `/arlobot_unplug` service client, the `/arlobot_safety/safetyStatus` subscription, the QR-code `unplugYourself` option and the "Thank you for (un)plugging me" speech. The ROS 1 `arlobot_safety` node that backed it was never ported. **We now assume the robot is unplugged whenever it's being driven.** If auto-docking is built later, it gets designed fresh.
   - Side effect: `webModel.pluggedIn` defaulted to `true` and nothing set it false in ROS 2, so waypoint navigation (`goToWaypoint`, `pickRandomWaypoint`, the web UI's destination list) was always disabled and Make Map said "Robot is still plugged in!". Those now run.
   - Left alone: the `pluggedIn` field in the Propeller serial settings packet (`propeller_node` param, `ros_prep.sh`, firmware). It is always `false`; removing it would mean a protocol change on both sides.
+- The web UI's Start ROS button died immediately: `node/index.js` still launched `scripts/start-robot.sh`, which was renamed to `ros_start.sh` in `877571f`. The spawn failed, and the behavior loop treated that as "ROS exited" and ran `ros_kill.sh`. Fixed.
+  - pm2 doesn't get the login profile's `PATH`, so scripts that call each other by bare name failed under Node (`ros_kill.sh: command not found` from `ros_start.sh`'s cleanup). `index.js` now adds `scripts/` to `PATH` at startup.
+  - ROS exits, launch errors and Start/Stop requests from the web page (with the client's address) are now always logged to `pm2 log`. Before, they only showed with debugging on, which is why this failure was silent.
 
 ## Hardware notes
 
@@ -49,6 +52,7 @@ If something breaks, check here first to see whether one of these changes caused
   - The thread also explains why: without the change, the board's 5V regulator leaks USB power out through the barrel jack into the power distribution board's 5V line (one user measured 650mA).
 ## Expected log noise
 
+- pm2 `Robot-out.log`: `FireFox exited with code: 0` at startup. There's no screen, so the kiosk browser exits right away. Now visible because exits are always logged.
 - pm2 `Robot-error.log`: `/usr/bin/import: not found ... Suspending screenshots.` This is expected because imagemagick is no longer installed. The Node code handles it.
 
 ## CI

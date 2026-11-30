@@ -194,9 +194,11 @@ async function start() {
       if (webModel.logStreamerRunning) {
         stopLogStreamer();
       }
+      console.log(`Start ROS requested by ${address}`);
       webModelFunctions.update('ROSstart', true);
     });
     socket.on('stopROS', () => {
+      console.log(`Stop ROS requested by ${address}`);
       webModelFunctions.update('ROSstart', false);
     });
 
