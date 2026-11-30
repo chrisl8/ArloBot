@@ -1,8 +1,43 @@
+const { execFile } = require('child_process');
+const path = require('path');
 const personalData = require('../personalData');
 const webModel = require('../webModel');
 const webModelFunctions = require('../webModelFunctions');
 const robotModel = require('../robotModel');
 const wait = require('../wait');
+
+const stopRplidarIntervalMs = 5 * 60 * 1000;
+let lastRplidarStop = 0;
+
+// The RPLIDAR keeps spinning if rplidar_node dies without stopping it,
+// which wears out the motor. ros_kill.sh already stops it on shutdown,
+// but check whenever ROS is not running, including right after Node starts,
+// in case something else left it on. The script does nothing while
+// rplidar_node is running.
+function stopRplidarWhenRosIsOff() {
+  if (
+    !personalData.hasRPLIDAR ||
+    webModel.ROSstart ||
+    webModel.ROSisRunning ||
+    webModel.killRosHasRun ||
+    robotModel.RosProcess.started ||
+    Date.now() - lastRplidarStop < stopRplidarIntervalMs
+  ) {
+    return;
+  }
+  lastRplidarStop = Date.now();
+  execFile(
+    path.join(__dirname, '..', '..', 'scripts', 'stop_rplidar_motor.sh'),
+    (error, stdout, stderr) => {
+      // Normal output is skipped to keep the log quiet, as this repeats.
+      if (error || stderr) {
+        const message = `stop_rplidar_motor.sh failed: ${stderr || error}`;
+        console.log(message);
+        webModelFunctions.scrollingStatusUpdate(message);
+      }
+    },
+  );
+}
 
 async function handleUsbHubPower() {
   if (webModel.debugging && webModel.logBehaviorMessages) {
@@ -10,6 +45,8 @@ async function handleUsbHubPower() {
     console.log(message);
     webModelFunctions.scrollingStatusUpdate(message);
   }
+
+  stopRplidarWhenRosIsOff();
 
   // Power off all regular Relays after the idle timeout,
   // whether plugged in or not.

@@ -18,13 +18,14 @@ done
 SCRIPTDIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 # echo "${SCRIPTDIR}" # For debugging
 
-if (pgrep -f rplidar > /dev/null); then
-  # Try to ensure that the RPLidar is not left spinning
-  source "${HOME}/ros2_ws/install/setup.bash"
-  if ros2 service list | grep stop_motor > /dev/null; then
-    echo "Stopping RPLidar . . ."
-    timeout 10 ros2 service call /stop_motor std_srvs/srv/Empty
-  fi
+# rplidar_node only stops the lidar motor when it gets SIGINT (Ctrl+C).
+# Any other way of killing it leaves the lidar spinning, so stop it first.
+if pkill --signal INT -f rplidar_node; then
+  echo "Stopping RPLIDAR . . ."
+  for _ in {1..10}; do
+    pgrep -f rplidar_node >/dev/null || break
+    sleep 1
+  done
 fi
 if (pkill --ignore-ancestors -f log.io); then
   while (pgrep --ignore-ancestors -f log.io); do
@@ -53,6 +54,8 @@ if (pkill --ignore-ancestors -f ros); then
   done
 fi
 echo "Everything Killed."
+# Backstop in case rplidar_node died without stopping the motor.
+"${SCRIPTDIR}/stop_rplidar_motor.sh"
 if [[ -f nohup.out ]]; then
   rm nohup.out
 fi
