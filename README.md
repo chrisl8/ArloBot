@@ -18,6 +18,43 @@ D:\ros2-jazzy\ros2-windows\local_setup.ps1 # Or wherever you put it.
 ros2 run rviz2 rviz2 -d \\wsl.localhost\Ubuntu\home\chrisl8\Dev\ArloBot\navigation.rviz
 ``` 
 
+#### RViz on a non-Ubuntu Linux desktop (Arch, CachyOS, Fedora, etc.)
+
+ROS 2 only ships packages for Ubuntu, so run RViz2 from an Ubuntu 24.04 [distrobox](https://distrobox.it/). The box shares the host's network, display and GPU, so no extra ROS networking setup is needed.
+
+One-time setup:
+```bash
+# Install distrobox (and podman or docker) from your distro, e.g. on Arch:
+sudo pacman -S distrobox
+
+# Allow the robot's DDS traffic (UDP 7400+) through the firewall, if you run one:
+sudo ufw allow from <robot ip>
+
+# Create the box. Drop --nvidia if you don't have an NVIDIA GPU.
+distrobox create --yes --nvidia -n ros-jazzy -i docker.io/library/ubuntu:24.04
+
+# Install ROS Jazzy base + RViz2 inside the box
+distrobox enter ros-jazzy -- bash -c '
+  set -e
+  sudo apt-get update
+  sudo apt-get install -y software-properties-common curl
+  sudo add-apt-repository -y universe
+  VER=$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "\"tag_name\"" | cut -d\" -f4)
+  curl -L -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${VER}/ros2-apt-source_${VER}.noble_all.deb"
+  sudo dpkg -i /tmp/ros2-apt-source.deb
+  sudo apt-get update
+  sudo apt-get install -y ros-jazzy-ros-base ros-jazzy-rviz2 ros-jazzy-rviz-default-plugins
+'
+```
+
+Check that the robot is visible (with ROS running on the robot), then launch RViz with `navigation.rviz` loaded:
+```bash
+distrobox enter ros-jazzy -- bash -c 'source /opt/ros/jazzy/setup.bash; ros2 topic list'
+scripts/rviz-distrobox.sh
+```
+
+If `ros2 topic list` only shows `/parameter_events` and `/rosout`, check the firewall, and that your network passes multicast between wired and Wi-Fi clients.
+
 ---
 **Obsolete Hardware Notice**
 
