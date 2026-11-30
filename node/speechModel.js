@@ -177,19 +177,6 @@ const speechModel = {
         },
       },
     },
-    cameraOn: {
-      repeatInterval: 0,
-      spacing: 0,
-      true: {
-        thingsToSay: {
-          repeat: true,
-          iSeeYou: {
-            text: '~/.arlobot/sounds/I-see-you.wav',
-            weight: 100,
-          },
-        },
-      },
-    },
     mostRecentArrival: {
       repeatInterval: 0,
       spacing: 0,

@@ -1,7 +1,6 @@
 import React from 'react';
 import { Collapse, Card, CardBody, CardHeader, CardTitle } from 'reactstrap';
 import boolToYesNo from '../utils/boolToYesNo';
-import boolToOnOff from '../utils/boolToOnOff';
 import boolToUpDown from '../utils/boolToUpDown';
 import './Status.css';
 
@@ -20,13 +19,6 @@ const Status = (props) => {
   if (props.debugging) {
     debuggingClass = 'btn btn-warning';
     debuggingBadgeClass = 'badge rounded-pill bg-dark';
-  }
-
-  let cameraClass = 'btn btn-light';
-  let cameraBadgeClass = 'badge rounded-pill bg-secondary';
-  if (props.cameraOn) {
-    cameraClass = 'btn btn-success';
-    cameraBadgeClass = 'badge rounded-pill bg-dark';
   }
 
   let cloudServerClass = 'btn btn-light';
@@ -63,19 +55,6 @@ const Status = (props) => {
               {boolToYesNo(props.debugging)}
             </span>
           </button>
-          {props.personalData.camera0 && (
-            <button
-              id="cameraStatusButton"
-              type="button"
-              className={cameraClass}
-              onClick={() => props.openGroup('video')}
-            >
-              Camera&nbsp;
-              <span className={cameraBadgeClass}>
-                {boolToOnOff(props.cameraOn)}
-              </span>
-            </button>
-          )}
           {props.clouServerExists && (
             <button
               id="cloudStatusButton"

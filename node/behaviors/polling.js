@@ -3,14 +3,11 @@
  * Certainly some things here could be broken out into their own behavior files.
  * These are just things to do on every loop.
  */
-const spawn = require('child_process').spawn;
 const webModel = require('../webModel');
 const webModelFunctions = require('../webModelFunctions');
 const personalData = require('../personalData');
 const robotModel = require('../robotModel');
 const speechEngine = require('../speechEngine');
-const getQRcodes = require('../getQRcodes');
-const howManySecondsSince = require('../howManySecondsSince');
 const getCmdVelIdleTime = require('../getCmdVelIdleTime');
 
 const publishRobotURL = require('../publishRobotURL');
@@ -46,55 +43,6 @@ async function polling() {
   if (webModel.checkUsbRelayBank) {
     webModelFunctions.update('checkUsbRelayBank', false);
     robotModel.usbRelay.updateAllRelayState();
-  }
-
-  // Check for QR code:
-  // This only runs before ROS is started.
-  // That way it can have the map BEFORE ROS starts.
-  // If we want it to run after starting ROS, it needs to
-  // check and compare the robotModel.lastMovementTime
-  /** @namespace personalData.useQRcodes */
-  if (
-    !webModel.ROSstart &&
-    intervalCount === 9 &&
-    !webModel.hasSetupViaQRcode &&
-    personalData.useQRcodes &&
-    !robotModel.gettingQrCode &&
-    !webModel.killRosHasRun
-  ) {
-    // Old school thread control
-    // It reduces how often zbarcam is run,
-    // and prevents it from getting stuck
-    robotModel.gettingQrCode = true;
-    getQRcodes();
-  }
-
-  // If we are not finding a QR code and no map is listed,
-  // try turning on the light for a minute to see if it helps.
-  // NOTE: Right now it won't do this if ROSstart is true,
-  // assuming that if we started it manually, we don't want it to look
-  // for a QR code for a map by itself
-  const tryLightDelayTime = 60 * 2; // Two minutes
-  if (
-    !webModel.ROSstart &&
-    !webModel.hasSetupViaQRcode &&
-    !webModel.triedLightToFindQRcode &&
-    webModel.mapName === '' &&
-    howManySecondsSince(robotModel.bootTime) >= tryLightDelayTime &&
-    personalData.useQRcodes &&
-    !webModel.killRosHasRun
-  ) {
-    webModelFunctions.update('triedLightToFindQRcode', true);
-    spawn('../scripts/turn_on_light.sh');
-    setTimeout(() => {
-      if (!webModel.userLightOnRequested) {
-        spawn('../scripts/turn_off_light.sh');
-      }
-    }, 60);
-  }
-
-  if (webModel.debugging && webModel.logBehaviorMessages) {
-    console.log(`   - Idle Minutes: ${getCmdVelIdleTime()}`);
   }
 
   // Idle timer to shut off robot when left unattended

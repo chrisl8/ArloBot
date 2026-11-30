@@ -287,8 +287,8 @@ PACKAGE_TO_INSTALL_LIST+=(expect)
 #   xvfb          - Cypress tests (Cypress is no longer installed on the robot)
 #   moreutils     - sponge, only used by scripts/log-watcher.sh (log.io)
 #   imagemagick   - was for desktop screenshots for the website (saveScreenShotForWeb.js, since removed)
-#   fswebcam      - camera streaming to the website
-#   zbar-tools    - QR code reading (useQRcodes)
+#   fswebcam      - was for camera streaming to the website (removed, no camera)
+#   zbar-tools    - was for QR code reading (removed, no camera)
 #   python3-pip, libftdi1-dev + "pip3 install pylibftdi --break-system-packages"
 #                 + "sudo scripts/addRuleForUSBRelayBoard.sh" - USB Relay board (useUSBrelay)
 

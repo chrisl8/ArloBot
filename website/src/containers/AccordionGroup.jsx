@@ -8,7 +8,6 @@ import StartupShutdown from './StartupShutdown';
 import RobotServiceLog from './RobotServiceLog';
 import Navigation from './Navigation';
 import RemoteControl from './RemoteControl';
-import Video from '../components/Video';
 import ScanSource from '../components/ScanSource';
 
 class AccordionGroup extends Component {
@@ -18,7 +17,6 @@ class AccordionGroup extends Component {
       statusIsOpen: true,
       startupShutdownIsOpen: true,
       navigationIsOpen: false,
-      videoIsOpen: false,
     };
     // Not all groups need external access to their open/closed state.
     // Add new ones as needed.
@@ -87,7 +85,6 @@ class AccordionGroup extends Component {
           isOpen={this.state.statusIsOpen}
           toggle={this.toggle}
           openGroup={this.openGroup}
-          cameraOn={this.props.cameraOn}
           clouServerExists={this.props.clouServerExists}
           cloudServerConnected={this.props.cloudServerConnected}
           sendDataToRobot={this.props.sendDataToRobot}
@@ -168,17 +165,6 @@ class AccordionGroup extends Component {
             openGroup={this.openGroup}
             RosService={this.props.RosService}
             sendDataToRobot={this.props.sendDataToRobot}
-          />
-        )}
-        {Boolean(this.props.camera0) && (
-          <Video
-            isOpen={this.state.videoIsOpen}
-            toggle={this.toggle}
-            cameraOn={this.props.cameraOn}
-            videoSource={this.props.videoSource}
-            robotURL={this.props.robotURL}
-            sendDataToRobot={this.props.sendDataToRobot}
-            personalData={this.props.personalData}
           />
         )}
       </>

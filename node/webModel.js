@@ -8,7 +8,6 @@ module.exports = {
   robotName: 'ArloBot', // This will be overridden by personalData in index.js,
   cloudServerConnected: false,
   lastUpdateTime: 0,
-  videoSource: '',
   debugging: false,
   logConsoleMessages: false, // Like debugging but ONLY for LaunchScript function
   logBehaviorMessages: false,
@@ -30,12 +29,9 @@ module.exports = {
   behaviorStatus: '',
   scrollingStatus: [],
   mapList: [],
-  QRcode: '',
-  hasSetupViaQRcode: false, // So we only do this once. ;)
   mapName: '',
   mapLoaded: false,
   loadMapRequested: false,
-  triedLightToFindQRcode: false,
   userLightOnRequested: false,
   robotIP: undefined,
   robotURL: undefined,

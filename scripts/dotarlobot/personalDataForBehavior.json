@@ -40,8 +40,6 @@
   "speechProgram": "spd-say",
   "web_folder": "~/ArloBot/website/build",
   "webServerPort": 8080,
-  "useQRcodes": false,
-  "qrCameraName": "C615",
   "relays": {
     "_has_arduino": "Set this to true if you have a relay controlling a voltage converter with an Arduino attached.",
     "has_arduino": false,

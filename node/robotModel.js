@@ -13,8 +13,6 @@ module.exports = {
     isAsleep: false,
   },
   whereAmITextSent: false,
-  webCamInUse: false,
-  gettingQrCode: false,
   initialPoseSet: false,
   lastMovementTime: 0,
   active_cmd: 'idle', // Hold the active cmd that is currently driving the robot.

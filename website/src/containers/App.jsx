@@ -101,9 +101,6 @@ class App extends Component {
             logBehaviorMessages={this.state.webModel.logBehaviorMessages}
             logOtherMessages={this.state.webModel.logOtherMessages}
             logTalkAboutEvents={this.state.webModel.logTalkAboutEvents}
-            camera0={this.state.personalData.camera0}
-            cameraOn={this.state.webModel.cameraOn}
-            videoSource={this.state.webModel.videoSource}
             clouServerExists={
               this.state.personalData.cloudServer
                 ? this.state.personalData.cloudServer.exists
