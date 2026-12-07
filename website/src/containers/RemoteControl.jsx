@@ -141,7 +141,7 @@ class RemoteControl extends Component {
   sendTwistCommandToROS(linearSpeed, angularSpeed) {
     // We'll use it to stop too!
     // The best way to see if this is working is:
-    // rostopic echo /cmd_vel_mux/input/web # From the robot itself.
+    // ros2 topic echo /tab_vel # From the robot itself.
 
     this.clearRepeater();
 
@@ -151,7 +151,7 @@ class RemoteControl extends Component {
       if (linearSpeed !== 0 || angularSpeed !== 0) {
         this.repeater = setTimeout(() => {
           this.sendTwistCommandToROS(linearSpeed, angularSpeed);
-        }, 500);
+        }, 200); // Must be well under twist_mux's 0.5 second timeout
       }
     }
   }

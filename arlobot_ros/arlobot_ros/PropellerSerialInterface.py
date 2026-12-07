@@ -200,6 +200,8 @@ class PropellerSerialInterface(object):
                 self._output(
                     "Send Error: Timed out waiting after Serial Write to not be busy."
                 )
+                # Without this, one timeout would block every later send, including stops.
+                self._serialWriteInProgress = False
                 return False
             time.sleep(self._serialWriteDelay)
             readyToWrite = self._SerialDataGateway.PropellerReady()

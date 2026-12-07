@@ -37,7 +37,8 @@ class RosService {
   cmdVel() {
     return new ROSLIB.Topic({
       ros: this.socket,
-      name: '/cmd_vel_mux/input/web',
+      // The "tablet" input in arlobot_ros/param/twist_mux_topics.yaml
+      name: '/tab_vel',
       messageType: 'geometry_msgs/Twist',
     });
   }

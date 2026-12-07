@@ -12,6 +12,8 @@ const Banner = (props) => {
       {props.status}&nbsp;&nbsp;{props.behaviorStatus}
       <EmergencyStopButton
         haltRobot={props.haltRobot}
+        haltConfirmed={props.haltConfirmed}
+        ROSisRunning={props.ROSisRunning}
         sendDataToRobot={props.sendDataToRobot}
       />
     </p>

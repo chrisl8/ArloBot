@@ -16,6 +16,7 @@
 
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 import tf2_ros
 from math import sin, cos
 import time
@@ -26,13 +27,21 @@ from geometry_msgs.msg import Quaternion, TransformStamped
 from geometry_msgs.msg import Twist
 from sensor_msgs.msg import LaserScan
 from nav_msgs.msg import Odometry
-from arlobot_interfaces.msg import ArloStatus, ArloSafety, ArloButtons
+from std_msgs.msg import Bool
+from std_srvs.srv import SetBool
+from arlobot_interfaces.msg import ArloStatus, ArloButtons
 from arlobot_interfaces.srv import ToggleLED
 
 from .checkPropellerCodeVersionNumber import checkPropellerCodeVersionNumber
 from .PropellerSerialInterface import PropellerSerialInterface
 from .PropellerSerialDataPacketTypes import PropellerSerialDataPacketTypes
 from .OdomStationaryBroadcaster import OdomStationaryBroadcaster
+
+# While this file exists the robot starts up stopped. Node creates and removes it.
+EMERGENCY_STOP_FILE = os.path.expanduser("~/.arlobot/status/STOP")
+# Stop the robot if it is moving and no cmd_vel has arrived for this many seconds.
+# The Propeller board has its own timeout (ROS_TIMEOUT), but that is 5 seconds by default.
+VELOCITY_COMMAND_TIMEOUT = 1.0
 
 rclpy.init()
 node = rclpy.create_node("arlobot")
@@ -46,12 +55,12 @@ class PropellerComm(Node):
     def __init__(self, args=None):
         # https://answers.ros.org/question/358343/rate-and-sleep-function-in-rclpy-library-for-ros2/
         self.r = node.create_rate(1)  # 1hz refresh rate
-        self._safeToGo = True  # Use arlobot_safety to set this
-        self._SafeToOperate = True  # Use arlobot_safety to set this
-        self._unPlugging = True  # Used for when arlobot_safety tells us to "UnPlug"!
-        self._wasUnplugging = (
-            False  # Track previous unplugging status for motor control
-        )
+        self._SafeToOperate = True  # Set to False on shutdown
+        # Latched by the emergency_stop service. Only that service can release it.
+        self._emergencyStop = os.path.exists(EMERGENCY_STOP_FILE)
+        self._stopPending = self._emergencyStop  # A stop still has to reach the board
+        self._isMoving = False  # The last command sent to the board was not zero
+        self._lastVelocityCommandTime = 0.0
         self._serialAvailable = False
         self._odometry_broadcast_timeout = 0
         self._odometry_broadcast_timeout_max = 2
@@ -113,18 +122,18 @@ class PropellerComm(Node):
         node.create_subscription(Twist, "cmd_vel", self._handle_velocity_command, 1)
         # NOTE: Keep the cmd_vel subscription queue_size to 1, because we never want to allow a backlog of twist commands. Always just send the most recent one.
         # Otherwise strange behavior occurs, even the robot responding to commands very late, like stopping and then starting a command given moments ago!
-        node.create_subscription(
-            ArloSafety,
-            "arlobot_safety/safetyStatus",
-            self._safety_shutdown,
-            1,
-        )  # Safety Shutdown
 
         # Publishers
         # for publishing PIR status
         # self._pirPublisher = node.create_publisher(Bool, "~pirState", 1)
         self._arlo_status_publisher = node.create_publisher(ArloStatus, "arlo_status", 1)
         self._buttons_publisher = node.create_publisher(ArloButtons, "buttons", 1)
+        # Latched, and also repeated by watchDog so that listeners can tell it is current.
+        self._emergency_stop_publisher = node.create_publisher(
+            Bool,
+            "emergency_stop_active",
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
+        )
 
         # IF the Odometry Transform is done with the robot_pose_ekf do not publish it,
         # but we are not using robot_pose_ekf, because it does nothing for us if you don't have a full IMU!
@@ -147,6 +156,8 @@ class PropellerComm(Node):
         # http://wiki.ros.org/ROS/Tutorials/WritingServiceClient%28python%29
 
         node.create_service(ToggleLED, "ToggleLED", self._toggleLED)
+        # ros2 service call /emergency_stop std_srvs/srv/SetBool "{data: true}"
+        node.create_service(SetBool, "emergency_stop", self._handle_emergency_stop)
 
         # TODO: Get port from ACTIVITY_BOARD_PORT environment variable
 
@@ -207,15 +218,52 @@ class PropellerComm(Node):
             "ignoreFloorSensors").get_parameter_value().bool_value
         self._settings_from_ros["pluggedIn"] = node.get_parameter("pluggedIn").get_parameter_value().bool_value
 
-    def _safety_shutdown(self, status):
+    def _send_stop(self):
         """
-        Prevent sending twist commands if the SafeToOperate topic goes false.
-        Set unPlugging variable to allow for safe unplug operation.
+        Tell the board to stop. This deliberately does not use _clear_to_go:
+        it must always be possible to stop.
+        If it fails, _stopPending stays set and _stopTimerCallback tries again.
         """
-        self.forwardTextToRosLog("_safety_shutdown")
-        self._unPlugging = status.unplugging
-        self._SafeToOperate = status.safe_to_operate
-        self._safeToGo = status.safe_to_go
+        self._stopPending = True
+        if self._serialAvailable and self.serialInterface.SendToPropellerOverSerial(
+                "move", self.dataTypes.MoveDataPacket(0.0, 0.0), False
+        ):
+            self._stopPending = False
+            self._isMoving = False
+        return not self._stopPending
+
+    def _publish_emergency_stop(self):
+        self._emergency_stop_publisher.publish(Bool(data=self._emergencyStop))
+
+    def _handle_emergency_stop(self, request, response):
+        """ Latch (data: true) or release (data: false) the emergency stop. """
+        self._emergencyStop = request.data
+        # Releasing also sends a stop, so the robot waits for a new command.
+        stop_sent = self._send_stop()
+        self._publish_emergency_stop()
+        response.success = stop_sent or not request.data
+        response.message = (
+            "Emergency stop active" if request.data else "Emergency stop released"
+        )
+        if not stop_sent:
+            response.message += ", but the Propeller board did not accept the stop command"
+        node.get_logger().warn(response.message)
+        return response
+
+    def _stopTimerCallback(self):
+        """ Stop if velocity commands dry up, and retry stops that did not get through. """
+        if (
+                self._isMoving
+                and not self._stopPending
+                and time.monotonic() - self._lastVelocityCommandTime
+                > VELOCITY_COMMAND_TIMEOUT
+        ):
+            node.get_logger().warn("Velocity commands stopped arriving: stopping")
+            self._stopPending = True
+        # If the board is silent, every send blocks this thread until it times out,
+        # so wait for the board to come back before trying again.
+        if self._stopPending and not self._broadcast_static_odometry:
+            self._send_stop()
 
     # noinspection Duplicates
     def _propellerOdomDataHandler(self, data):
@@ -687,6 +735,12 @@ class PropellerComm(Node):
         # calling it in ROS 2 stopped rclpy.spin, so it was never called at all.
         # Without it the stationary odometry fallback never turned on.
         self._watchDogTimer = node.create_timer(1.0, self.watchDog)
+        self._stopTimer = node.create_timer(0.2, self._stopTimerCallback)
+        if self._emergencyStop:
+            node.get_logger().warn(
+                "Starting with the emergency stop active: " + EMERGENCY_STOP_FILE + " exists"
+            )
+        self._publish_emergency_stop()
 
     def startSerialPort(self):
         self.serialInterface.Start()
@@ -720,11 +774,21 @@ class PropellerComm(Node):
         # NOTE: turtlebot_node has a lot of code under its cmd_vel function
         # to deal with maximum and minimum speeds,
         # which are dealt with in ArloBot on the Propeller Board itself in the c code.
-        if self._clear_to_go("forGeneralUse"):
+        if self._emergencyStop:
+            return  # The stop itself is sent by _handle_emergency_stop and _stopTimerCallback
+        if self._clear_to_go():
+            # Set these first, so that the timeout applies even if the send reports a failure.
+            self._lastVelocityCommandTime = time.monotonic()
+            self._isMoving = (
+                    twist_command.linear.x != 0.0 or twist_command.angular.z != 0.0
+            )
+            self._stopPending = False  # This command replaces any unsent stop
             moveData = self.dataTypes.MoveDataPacket(
                 twist_command.linear.x, twist_command.angular.z
             )
-            self.serialInterface.SendToPropellerOverSerial("move", moveData, False)
+            sent = self.serialInterface.SendToPropellerOverSerial("move", moveData, False)
+            if not sent and not self._isMoving:
+                self._stopPending = True  # This was a stop and it was lost, so retry it
             # For debugging
             # node.get_logger().warn(
             #     "SENT MOVE: "
@@ -732,9 +796,8 @@ class PropellerComm(Node):
             #     + " "
             #     + str(twist_command.linear.y)
             # )
-        elif self._clear_to_go("to_stop"):
-            moveData = self.dataTypes.MoveDataPacket(0.0, 0.0)
-            self.serialInterface.SendToPropellerOverSerial("move", moveData, False)
+        elif self._isMoving:
+            self._stopPending = True  # Sent by _stopTimerCallback
 
     def _toggleLED(self, LED):
         self.forwardTextToRosLog("_toggleLED")
@@ -957,6 +1020,10 @@ class PropellerComm(Node):
             )
 
     def watchDog(self):
+        self._publish_emergency_stop()
+        if self._emergencyStop:
+            self._stopPending = True  # Repeat the stop, in case the board reset or missed it
+
         # If the Propeller board stops sending odometry (e.g. the DHB-10 motor
         # controller has no power), broadcast the last known position as
         # stationary odometry so the odom -> base_footprint transform still
@@ -972,12 +1039,12 @@ class PropellerComm(Node):
         self._getRosSettingsCompareAndSendToProp()
 
     # Consolidate "clear to go" requirements here.
-    def _clear_to_go(self, forWhat):
+    def _clear_to_go(self):
         # Required for all operations
         if (
                 self._serialAvailable
                 and self._SafeToOperate
-                and self._safeToGo
+                and not self._emergencyStop
                 and self._leftMotorPower
                 and self._rightMotorPower
         ):
@@ -986,7 +1053,7 @@ class PropellerComm(Node):
         node.get_logger().info(
             "_serialAvailable: " + str(self._serialAvailable) + ' ' +
             "_SafeToOperate: " + str(self._SafeToOperate) + ' ' +
-            "_safeToGo: " + str(self._safeToGo) + ' ' +
+            "_emergencyStop: " + str(self._emergencyStop) + ' ' +
             "_leftMotorPower: " + str(self._leftMotorPower) + ' ' +
             "_rightMotorPower: " + str(self._rightMotorPower) + ' '
         )

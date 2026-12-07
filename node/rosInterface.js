@@ -51,6 +51,93 @@ function closeDeadROSConnection() {
   console.log('CLOSED dead ROS connection!');
 }
 
+function callEmergencyStopService(stop) {
+  const service = new ROSLIB.Service({
+    ros,
+    name: '/emergency_stop', // Provided by propeller_node
+    serviceType: 'std_srvs/srv/SetBool',
+  });
+  service.callService(
+    new ROSLIB.ServiceRequest({ data: stop }),
+    (result) => webModelFunctions.scrollingStatusUpdate(result.message),
+    (error) => {
+      const message = `Emergency stop ${stop ? 'request' : 'release'} FAILED: ${error}`;
+      console.error(message);
+      webModelFunctions.scrollingStatusUpdate(message);
+    },
+  );
+}
+
+// Otherwise the robot would carry on to its old destination when the stop is released.
+function cancelNavigation(callback) {
+  const service = new ROSLIB.Service({
+    ros,
+    name: '/navigate_to_pose/_action/cancel_goal',
+    serviceType: 'action_msgs/srv/CancelGoal',
+  });
+  // An all zero goal ID and time stamp means "cancel every goal".
+  service.callService(
+    new ROSLIB.ServiceRequest({
+      goal_info: {
+        goal_id: { uuid: new Array(16).fill(0) },
+        stamp: { sec: 0, nanosec: 0 },
+      },
+    }),
+    () => callback(true),
+    (error) => {
+      console.error(`Unable to cancel navigation: ${error}`);
+      callback(false);
+    },
+  );
+}
+
+function setEmergencyStop(stop) {
+  if (!ros || !ros.isConnected) {
+    // propeller_node checks the STOP file when it starts,
+    // and watchEmergencyStop() repeats the stop request if that isn't enough.
+    return;
+  }
+  if (stop) {
+    callEmergencyStopService(true);
+    cancelNavigation(() => {});
+    return;
+  }
+  // A goal may have been set while the robot was stopped, so cancel again before releasing.
+  // If there is no answer, for example because Nav2 is not running, release anyway.
+  let released = false;
+  const release = () => {
+    if (!released) {
+      released = true;
+      // Stop may have been pressed again while waiting.
+      if (!webModel.haltRobot) {
+        callEmergencyStopService(false);
+      }
+    }
+  };
+  cancelNavigation(release);
+  setTimeout(release, 2000);
+}
+
+function watchEmergencyStop() {
+  let staleTimer;
+  const emergencyStopActive = new ROSLIB.Topic({
+    ros,
+    name: '/emergency_stop_active', // propeller_node repeats this every second
+    messageType: 'std_msgs/msg/Bool',
+  });
+  emergencyStopActive.subscribe((message) => {
+    clearTimeout(staleTimer);
+    staleTimer = setTimeout(() => {
+      webModelFunctions.update('haltConfirmed', null);
+    }, 4000);
+    webModelFunctions.update('haltConfirmed', message.data);
+    // Only ever repeat a stop from here, never a release.
+    if (webModel.haltRobot && !message.data) {
+      setEmergencyStop(true);
+    }
+  });
+}
+
 function subscribeToActiveStatus() {
   // Remember to add new instances to talkToROS() at the end!
   // This should serve as a template for all topic subscriptions
@@ -294,6 +381,7 @@ function pollROS() {
     robotModel.lastMovementTime = Date.now();
     // Tell the system that ROS is up, even if it wasn't started via the script in Node
     webModelFunctions.update('ROSisRunning', true);
+    watchEmergencyStop();
     // connectRequested = true;
     // updateConnectedButton();
     // checkROSServices();
@@ -312,6 +400,7 @@ function pollROS() {
   ros.on('close', () => {
     // console.log('Connection to ROSLIB Websocket server closed.');
     webModelFunctions.scrollingStatusUpdate('ROSLIB Websocket closed');
+    webModelFunctions.update('haltConfirmed', null);
     // updateConnectedButton();
     setTimeout(pollROS, longDelay);
   });
@@ -323,3 +412,4 @@ function start() {
 
 exports.start = start;
 exports.setParam = setParam;
+exports.setEmergencyStop = setEmergencyStop;

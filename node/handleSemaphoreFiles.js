@@ -16,6 +16,7 @@ const { mkdirp } = require('mkdirp');
 const webModelFunctions = require('./webModelFunctions');
 const webModel = require('./webModel');
 const robotModel = require('./robotModel');
+const rosInterface = require('./rosInterface');
 
 const personalDataFolder = `${process.env.HOME}/.arlobot/`;
 const statusFolder = `${personalDataFolder}status/`;
@@ -60,7 +61,13 @@ const setFileValue = async (path, action) => {
   const fileName = getFileNameFromFullPath(path);
   let deleteFile = false;
   if (fileName === 'STOP') {
-    webModelFunctions.update('haltRobot', action === 'add');
+    // This event can arrive late, after the file has changed again,
+    // and a late 'unlink' must never release a newer stop, so look at the file itself.
+    const stopFileExists = fs.existsSync(stopFile);
+    if (stopFileExists !== webModel.haltRobot) {
+      webModelFunctions.update('haltRobot', stopFileExists);
+      rosInterface.setEmergencyStop(stopFileExists);
+    }
   } else if (fileName === 'bequiet') {
     webModelFunctions.update('beQuiet', action === 'add');
   } else if (fileName === 'checkUsbRelayBank') {
@@ -109,22 +116,26 @@ const setSemaphoreFiles = async (text) => {
       }
     });
   } else if (text === 'go') {
+    // The stop file is handled synchronously so that a quick stop/go/stop can't end up out of order.
+    try {
+      fs.rmSync(stopFile, { force: true });
+    } catch (e) {
+      console.error('Error deleting haltRobot file:');
+      console.error(e);
+    }
     webModelFunctions.update('haltRobot', false);
-    fs.unlink(stopFile, (err) => {
-      if (err && err.code !== 'ENOENT') console.error(err);
-      if (webModel.debugging && webModel.logOtherMessages) {
-        console.log(`successfully deleted haltRobot file`);
-      }
-    });
+    rosInterface.setEmergencyStop(false);
   } else if (text === 'stop') {
+    // Stop the robot first. The file is only so that it stays stopped if ROS restarts.
     webModelFunctions.update('haltRobot', true);
-    fs.writeFile(stopFile, 'STOP\n', (err) => {
-      if (err) {
-        console.error('Error writing haltRobot file:');
-        console.error(err);
-        foldersExist[statusFolder] = false;
-      }
-    });
+    rosInterface.setEmergencyStop(true);
+    try {
+      fs.writeFileSync(stopFile, 'STOP\n');
+    } catch (e) {
+      console.error('Error writing haltRobot file:');
+      console.error(e);
+      foldersExist[statusFolder] = false;
+    }
   } else if (text === 'checkUsbRelayBankFile') {
     fs.writeFile(checkUsbRelayBankFile, text, (err) => {
       if (err) {

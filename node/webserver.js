@@ -20,6 +20,8 @@ const wayPointEditor = new WayPoints();
 const rosInterface = require('./rosInterface');
 const updateMapList = require('./updateMapList');
 const LCD = require('./LCD');
+const isValidName = require('./isValidName');
+const publicPersonalData = require('./publicPersonalData');
 
 const personalDataFolder = `${process.env.HOME}/.arlobot/`;
 
@@ -59,6 +61,16 @@ app.use(express.static(`${__dirname}/../website/build`));
 
 const handleSemaphoreFiles = require('./handleSemaphoreFiles');
 
+const rejectInvalidName = (name) => {
+  if (isValidName(name)) {
+    return false;
+  }
+  webModelFunctions.scrollingStatusUpdate(
+    'Name rejected: use only letters, numbers, - and _',
+  );
+  return true;
+};
+
 const saveMapMakingGoals = async (newMapName, position, name) => {
   const waypointFolder = `${personalDataFolder}mapMakingGoals/${newMapName}/`;
   const wayPointFile = waypointFolder + name;
@@ -83,7 +95,7 @@ const saveMap = async (newMapName) => {
   const saveMapProcess = new LaunchScript({
     name: 'SaveMap',
     callback: updateMapList,
-    ROScommand: `${__dirname}/../scripts/save-map.sh ${newMapName}`,
+    scriptName: `${__dirname}/../scripts/save-map.sh`,
     scriptArguments: newMapName,
   });
   saveMapProcess.start();
@@ -181,6 +193,9 @@ async function start() {
 
     // LocalMenu button handlers:
     socket.on('setWayPoint', (data) => {
+      if (rejectInvalidName(data)) {
+        return;
+      }
       wayPointEditor.createWayPoint(data);
       setTimeout(wayPointEditor.updateWayPointList, 5000);
     });
@@ -254,9 +269,10 @@ async function start() {
     });
 
     socket.on('saveMap', async (data) => {
+      if (rejectInvalidName(data)) {
+        return;
+      }
       console.log(`Save map as: ${data}`);
-      // TODO: Map names with spaces do not seem to work,
-      //       Either fix that, or update the web interface to reject them.
       await saveMap(data);
     });
     socket.on('startLogStreamer', () => {
@@ -318,7 +334,7 @@ async function start() {
       webModelFunctions.scrollingStatusUpdate(data);
     });
     socket.on('getPersonalData', () => {
-      socket.emit('personalData', personalData);
+      socket.emit('personalData', publicPersonalData(personalData));
     });
   });
 }

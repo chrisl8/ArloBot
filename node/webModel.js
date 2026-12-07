@@ -21,7 +21,8 @@ module.exports = {
   idleTimeout: true,
   beQuiet: false,
   checkUsbRelayBank: true, // Always read once on load
-  haltRobot: false,
+  haltRobot: false, // A stop has been requested
+  haltConfirmed: null, // What propeller_node reports: true, false, or null if it is not reporting
   semaphoreFilesRead: false,
   logStreamerRunning: false,
   shutdownRequested: false,

@@ -156,6 +156,8 @@ class App extends Component {
       <div className="decorative-border">
         <Banner
           haltRobot={this.state.webModel.haltRobot}
+          haltConfirmed={this.state.webModel.haltConfirmed}
+          ROSisRunning={this.state.webModel.ROSisRunning}
           status={this.state.webModel.status}
           behaviorStatus={this.state.webModel.behaviorStatus}
           sendDataToRobot={this.sendDataToRobot}

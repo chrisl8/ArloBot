@@ -60,6 +60,15 @@ If something breaks, check here first to see whether one of these changes caused
 - On the bench, a Nav2 goal gets a plan (shown in RViz) and then ends ABORTED, because the robot never moves. That's expected until the motors have power.
 - Node's idle timeout (`idleTimeoutInMinutes`, default 15) stops ROS after that many minutes without `/cmd_vel`, so on the bench ROS always stops 15 minutes after it starts. That's intended. RViz keeps showing the last map and scan it received, so it isn't obvious that ROS has stopped.
 - **Pushover crash killed ROS.** `pushMe.js` (called by the `loadMap` behavior's "Where am I?" once ROS is up) sent to Pushover even with empty `pushover` settings. `tts.js` checked only `USER`. The library throws on any API error unless its constructor has an `onerror` handler. Node's uncaught-exception handler then ran `ros_kill.sh`, so ROS shut down a few minutes after starting. Both now skip sending unless `USER` and `TOKEN` are both set, and they log API errors instead of throwing.
+- **Web safety fixes (NOT yet tested on the robot).** Found by reading the code. Tested only on a dev machine: Node specs, website build, `propeller_node.py`'s stop logic with ROS stubbed out, and Node's stop calls against a fake rosbridge.
+  - The web page's Emergency STOP only wrote `~/.arlobot/status/STOP`, and nothing acted on it. `propeller_node` now has an `/emergency_stop` service (`std_srvs/SetBool`) that sends a zero move and blocks movement until released. It publishes its state on `/emergency_stop_active` every second, and starts stopped if the STOP file exists. Node calls the service and cancels Nav2 goals, both on stop and before release. The button only shows Resume once the robot confirms the stop (or ROS isn't running). This does not cover the firmware's own obstacle-escape movement; the physical MOTORS switch is still the real emergency stop.
+  - `propeller_node` stops the robot if it is moving and no `cmd_vel` arrives for 1 second (the firmware's own timeout is 5 seconds by default). Keyboard teleop therefore stops about 1 second after the last keypress.
+  - Removed the `arlobot_safety/safetyStatus` subscription, whose handler read a field that `ArloSafety` doesn't have.
+  - A timeout after a serial write left `PropellerSerialInterface` marked busy, which blocked every later send. Fixed.
+  - The web joystick published to a topic that twist_mux doesn't listen to. It now uses `/tab_vel`, every 200 ms.
+  - Map names from the web page reached a shell `eval`. Map and waypoint names are now limited to letters, numbers, `-` and `_`, and `save-map.sh` is run without `eval`. It also uses `ros2 service call` now instead of ROS 1 `rosservice`.
+  - All of `personalData`, including the Pushover tokens and cloud server password, was sent to the browser. Now only simple settings that exist in the template are sent.
+  - Still broken: saving and going to waypoints, and loading maps, use ROS 1 commands.
 
 ## Hardware notes
 
