@@ -188,6 +188,9 @@ def generate_launch_description():
             output='screen',
             respawn=True,
             respawn_delay=2.0,
+            # The costmaps are nodes created inside the planner and controller servers. They only see
+            # parameters given to the whole process, and silently use Nav2's defaults without this.
+            parameters=[nav2_params],
             composable_node_descriptions=nav2_nodes,
         ),
 
