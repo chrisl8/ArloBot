@@ -9,6 +9,14 @@ const webModel = require('./webModel');
 const webModelFunctions = require('./webModelFunctions');
 const robotModel = require('./robotModel');
 
+// Without an 'error' handler, a missing audio program crashes Node,
+// and Node's exit handler then kills ROS.
+const spawnAudio = (command, args, options) => {
+  const child = spawn(command, args, options);
+  child.on('error', (err) => console.error(`Audio error: ${err.message}`));
+  return child;
+};
+
 async function tts(sound) {
   // It is fine to call this without 'await', since most of the time you don't want to wait for it to speak before
   // moving on with your programing.
@@ -42,7 +50,7 @@ async function tts(sound) {
     // Set volume at max
     if (!robotModel.volumeHasBeenSet) {
       // We don't wait for this, so the first speech may be quiet, but this isn't worth waiting for.
-      spawn(`${__dirname}/../scripts/set_MasterVolume.sh`, [
+      spawnAudio(`${__dirname}/../scripts/set_MasterVolume.sh`, [
         personalData.speechVolumeLevelDefault,
       ]);
       robotModel.volumeHasBeenSet = true;
@@ -60,7 +68,7 @@ async function tts(sound) {
        it is set when you log in, but never from cron or any automatic startup,
        so this fixes that.
        */
-      const child = spawn('/usr/bin/aplay', ['-q', soundFile], {
+      const child = spawnAudio('/usr/bin/aplay', ['-q', soundFile], {
         env: { ...process.env, XDG_RUNTIME_DIR: '/run/user/1000' },
       });
       let dataHolder = '';
@@ -85,7 +93,7 @@ async function tts(sound) {
         }
       });
     } else if (personalData.speechProgram) {
-      spawn(personalData.speechProgram, [sound]);
+      spawnAudio(personalData.speechProgram, [sound]);
     }
   }
   // Send 'sound' to myself via Pushover

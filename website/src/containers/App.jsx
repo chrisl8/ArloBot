@@ -126,8 +126,6 @@ class App extends Component {
               this.state.webModel.rosParameters.ignoreFloorSensors
             }
             ignoreProximity={this.state.webModel.rosParameters.ignoreProximity}
-            makeMap={this.state.webModel.makeMap}
-            makeMapRunning={this.state.webModel.makeMapRunning}
             mapList={this.state.webModel.mapList}
             wayPoints={this.state.webModel.wayPoints}
             navigationInProgress={this.state.webModel.navigationInProgress}

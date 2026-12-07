@@ -260,18 +260,15 @@ view-navigation.sh
 
 ### Slam Toolbox (SLAM Map building) ###
 https://github.com/SteveMacenski/slam_toolbox  
-Note that the `make-map.sh` script is the **same thing** as pressing the "Make Map" button in the Web Interface, and  
+Slam Toolbox starts with ROS and is always making a map, so there is no separate step to start it.  
 `save-map.sh` is the SAME thing as pressing the "Save Map" button in the Web Interface.  
-It helps to make sure that it runs properly from the command line though before relying on the web interface, in case there were setup issues.
 ```
 # Run:
-start-robot.sh
-# In a new Terminal:
-make-map.sh
+ros_start.sh
 # From a Terminal in the desktop (NOT over SSH):
 view-navigation.sh
 # When you are done, save your map!
-save-map.sh "${HOME}/.arlobot/rosmaps/my_map1"
+save-map.sh my_map1
 ```
 ##### Do this:
 - Ensure obstacles in the 3D Camera view are shown in the local cost map
@@ -405,11 +402,11 @@ Start the robot ROS code:
 ### Remote Control with an xBox 360 Joystick ###
 This is built into the `ros_start.sh` script.
 ### Slam Toolbox (SLAM Map building) ###
-`make-map.sh`  
+This is built into the `ros_start.sh` script.  
 View with rviz:  
 `view-navigation.sh`  
 Save the map:  
-`save-map.sh`
+`save-map.sh mapname`
 ### Slam Toolbox Localization Mode (Navigating the map we built above) ###
 List available maps:  
 `listMaps.sh`  

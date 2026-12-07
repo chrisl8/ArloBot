@@ -45,27 +45,17 @@ class Navigation extends Component {
 
   render() {
     let cardTitleText = <span>Navigation</span>;
-    if (this.props.makeMapRunning) {
-      if (this.props.makeMap) {
-        cardTitleText = (
-          <span>
-            Navigation -&nbsp;
-            <span style={{ fontWeight: 'bold' }}>
-              Making a Map with Slam Toolbox
-            </span>
-          </span>
-        );
-      }
-    } else if (this.props.makeMap) {
+    // slam_toolbox starts with ROS, so a new map is always being made unless a saved one was picked.
+    if (this.props.mapName === '') {
       cardTitleText = (
         <span>
           Navigation -&nbsp;
           <span style={{ fontWeight: 'bold' }}>
-            Please wait, Loading Slam Toolbox . . .
+            Making a Map with Slam Toolbox
           </span>
         </span>
       );
-    } else if (this.props.mapName !== '' && this.props.mapLoaded) {
+    } else if (this.props.mapLoaded) {
       cardTitleText = (
         <span>
           Navigation -&nbsp;
@@ -84,7 +74,7 @@ class Navigation extends Component {
           </span>
         </span>
       );
-    } else if (this.props.mapName !== '') {
+    } else {
       cardTitleText = (
         <span>
           Navigation -&nbsp;
@@ -137,41 +127,23 @@ class Navigation extends Component {
           </CardHeader>
           <Collapse id="navigation-card-body" isOpen={this.props.isOpen}>
             <CardBody>
-              {this.props.mapName === '' && !this.props.makeMap && (
-                <div>
-                  <button
-                    id="make-map-button"
-                    type="button"
-                    className="btn btn-warning"
-                    onClick={() => this.props.sendDataToRobot('makeMap')}
-                  >
-                    Make Map - Slam Toolbox
-                  </button>
-                  {!this.state.showMapPicker && (
-                    <>
-                      &nbsp;or&nbsp;
-                      <button
-                        id="load-map-button"
-                        type="button"
-                        className="btn btn-warning"
-                        onClick={this.handleLoadMapButton}
-                      >
-                        Load Map
-                      </button>
-                    </>
-                  )}
-                </div>
+              {this.props.mapName === '' && !this.state.showMapPicker && (
+                <button
+                  id="load-map-button"
+                  type="button"
+                  className="btn btn-warning"
+                  onClick={this.handleLoadMapButton}
+                >
+                  Load Map
+                </button>
               )}
 
-              {this.state.showMapPicker &&
-                this.props.mapName === '' &&
-                !this.props.makeMap &&
-                !this.props.makeMapRunning && (
-                  <div>
-                    <h3>Pick a map to load:</h3>
-                    <ul>{mapList}</ul>
-                  </div>
-                )}
+              {this.state.showMapPicker && this.props.mapName === '' && (
+                <div>
+                  <h3>Pick a map to load:</h3>
+                  <ul>{mapList}</ul>
+                </div>
+              )}
 
               {!this.props.navigationInProgress &&
                 Boolean(this.props.mapName) !== '' &&
@@ -245,30 +217,13 @@ class Navigation extends Component {
                   </div>
                 )}
 
-              {!this.props.makeMapRunning && this.props.mapName === '' && (
-                <p>
-                  To make a new map, click on &quot;Make Map&quot;. Then you can
-                  guide the robot either by setting destinations in RVIZ, using
-                  the remote control feature, or even a joystick or keyboard
-                  teleop if you have those working.
-                </p>
-              )}
-              {this.props.makeMapRunning && (
+              {this.props.mapName === '' && (
                 <div>
                   <p>
                     Guide the robot either by setting destinations in RVIZ,
                     using the remote control feature, or even a joystick or
                     keyboard teleop if you have those working.
                   </p>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() =>
-                      this.props.sendDataToRobot('returnToMapZeroPoint')
-                    }
-                  >
-                    Return to Map Zero Point
-                  </button>
                   <p>
                     When you are satisfied with your map you will need to save
                     it.

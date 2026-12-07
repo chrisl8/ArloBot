@@ -146,8 +146,6 @@ class AccordionGroup extends Component {
           <Navigation
             isOpen={this.state.navigationIsOpen}
             toggle={this.toggle}
-            makeMap={this.props.makeMap}
-            makeMapRunning={this.props.makeMapRunning}
             mapName={this.props.mapName}
             mapLoaded={this.props.mapLoaded}
             mapList={this.props.mapList}
