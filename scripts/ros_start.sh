@@ -1,52 +1,52 @@
 #!/usr/bin/env bash
 # This is the primary script to
 # Start the entire robot
+#
+# It starts the robot-base service and shows its log until ROS stops.
+# Ctrl+C stops ROS. Closing the terminal does not.
+# If ROS is already running as that service, it only shows the log.
 
 YELLOW='\033[1;33m'
 LIGHT_PURPLE='\033[1;35m'
 NC='\033[0m' # NoColor
 
-DID_KILL=0
-
-function finish() {
-  if [ ${DID_KILL} -eq 0 ]; then
-    DID_KILL=1
-    ros_kill.sh
-  fi
-}
-trap finish EXIT
+SCRIPTDIR="$(cd -P "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
 printf "\n"
 printf "${YELLOW}Starting Robot...${NC}\n"
-
-# Grab and save the path to this script
-# http://stackoverflow.com/a/246128
-SOURCE="${BASH_SOURCE[0]}"
-while [ -h "$SOURCE" ]; do # resolve $SOURCE until the file is no longer a symlink
-  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
-  SOURCE="$(readlink "$SOURCE")"
-  [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE" # if $SOURCE was a relative symlink, we need to resolve it relative to the path where the symlink file was located
-done
-SCRIPTDIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
-# echo "${SCRIPTDIR}" # For debugging
-
-# shellcheck source=/home/chrisl8/ros2_ws/install/setup.bash
-source "${HOME}/ros2_ws/install/setup.bash"
-
-# shellcheck source=/home/chrisl8/dev_ws/src/ArloBot/scripts/ros_prep.sh
-source "${SCRIPTDIR}/ros_prep.sh"
-
 printf "${LIGHT_PURPLE}Use ros_kill.sh to close.${NC}\n"
 
-# 'unbuffer' is required for running this from the node based 'behavior'
-# scripts. Otherwise stdout data is buffered until ROS exits,
-# which makes monitoring status impossible.
-# http://stackoverflow.com/a/11337310
-# http://linux.die.net/man/1/unbuffer
-# Debug launch
-#ros2 launch arlobot_ros robot_launch.py -d
-# Normal launch
-ros2 launch arlobot_ros robot_launch.py
+# Not set when cron or pm2 started this.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+[[ -d ${XDG_RUNTIME_DIR} ]] || unset XDG_RUNTIME_DIR
 
-# Then wrap up
-finish
+if ! systemctl --user cat robot-base &>/dev/null; then
+  # For example in Docker, where there are no user services.
+  echo "The robot-base service is not installed, so running ROS directly."
+  trap '"${SCRIPTDIR}/ros_kill.sh"' EXIT
+  "${SCRIPTDIR}/run_robot_base.sh"
+  exit
+fi
+
+property() {
+  systemctl --user show --property "$1" --value robot-base
+}
+
+systemctl --user start robot-base || exit 1
+INVOCATION=$(property InvocationID)
+
+journalctl --user --follow --lines all --output cat "_SYSTEMD_INVOCATION_ID=${INVOCATION}" &
+LOGGER=$!
+# The old web server waits until everything that can write to it has ended.
+trap 'kill "${LOGGER}" 2>/dev/null' EXIT
+trap 'exit 143' TERM
+trap 'echo "Stopping ROS . . ."; systemctl --user stop robot-base; exit 130' INT
+
+while [[ $(property InvocationID) == "${INVOCATION}" && $(property ActiveState) =~ ^(active|activating|deactivating)$ ]]; do
+  # In the background, because a trap can interrupt "wait", but not a command.
+  sleep 1 &
+  wait $!
+done
+sleep 1 # Let the end of the log arrive
+
+[[ $(property Result) == success ]]

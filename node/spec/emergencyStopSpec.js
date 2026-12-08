@@ -1,12 +1,15 @@
 const mockCalls = [];
 const mockFiles = { stop: false };
+const mockHandlers = {};
 let mockAnswerCancel;
 
 jest.mock('roslib', () => ({
   Ros: class {
     isConnected = true;
 
-    on() {}
+    on(event, handler) {
+      mockHandlers[event] = handler;
+    }
 
     connect() {}
 
@@ -42,6 +45,8 @@ jest.mock('fs', () => {
   };
 });
 
+const robotModel = require('../robotModel');
+const webModel = require('../webModel');
 const rosInterface = require('../rosInterface');
 
 describe('releasing the emergency stop', () => {
@@ -68,5 +73,30 @@ describe('releasing the emergency stop', () => {
     mockAnswerCancel();
     jest.advanceTimersByTime(3000);
     expect(mockCalls).toEqual([]);
+  });
+});
+
+describe('when the connection to ROS closes', () => {
+  beforeAll(() => {
+    jest.useFakeTimers();
+    rosInterface.start();
+  });
+  afterAll(() => jest.useRealTimers());
+  beforeEach(() => {
+    webModel.ROSisRunning = true;
+  });
+  afterEach(() => {
+    robotModel.RosProcess = {};
+  });
+
+  it('knows that ROS stopped if it was started somewhere else', () => {
+    mockHandlers.close();
+    expect(webModel.ROSisRunning).toBe(false);
+  });
+
+  it('leaves it to startROS.js if ROS was started here', () => {
+    robotModel.RosProcess = { started: true };
+    mockHandlers.close();
+    expect(webModel.ROSisRunning).toBe(true);
   });
 });

@@ -1,0 +1,18 @@
+# Everything in ROS. See scripts/run_robot_base.sh.
+# Keep "ros" out of the name: ros_kill.sh kills every command with that in it,
+# which would include a systemctl command naming this service.
+[Unit]
+Description=Robot base (the robot's ROS nodes)
+
+[Service]
+Type=exec
+ExecStart=%h/ArloBot/scripts/run_robot_base.sh
+# Every process gets SIGINT, also if ros2 launch crashes. It makes rplidar_node stop
+# the lidar's motor and propeller_node stop the wheels.
+# ros2 launch kills nodes that don't listen after 10 seconds itself.
+KillMode=control-group
+KillSignal=SIGINT
+SuccessExitStatus=130
+TimeoutStopSec=20
+ExecStopPost=%h/ArloBot/scripts/robot_base_cleanup.sh
+Restart=no

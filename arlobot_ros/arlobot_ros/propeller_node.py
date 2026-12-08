@@ -760,10 +760,10 @@ class PropellerComm(Node):
         Called by ROS on shutdown.
         Shut off motors, record position and reset serial port.
         """
-        node.get_logger().info("Stopping")
         self._SafeToOperate = False  # Prevent threads fighting
         # Without this the wheels keep turning until the board's own timeout (ROS_TIMEOUT).
         if self._serialAvailable:
+            # Before logging anything, which may fail if ros2 launch crashed.
             if not self._send_stop():
                 # The signal may have interrupted a send, which leaves the port marked as busy.
                 self.serialInterface._serialWriteInProgress = False
@@ -771,6 +771,7 @@ class PropellerComm(Node):
             if self._stopPending:
                 node.get_logger().error("Could not tell the Propeller board to stop")
             time.sleep(0.2)  # Let the board read it before the port closes
+        node.get_logger().info("Stopping")
         # Save last position in parameter server in case we come up again without restarting roscore!
         # TODO: This won't work as ROS is going down, instead update the local environment variables.
         # node.set_parameters(

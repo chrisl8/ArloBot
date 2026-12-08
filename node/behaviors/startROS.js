@@ -36,9 +36,11 @@ async function startROS() {
         // process. i.e. ROSisRunning sets the start/stop button position
         webModelFunctions.update('ROSisRunning', false);
         // 6. Any special "cleanup" required?
-        // In this case we will run the kill routine.
-        // This command must be OK with being called multiple times.
-        killROS(false);
+        // ROS drops all knowledge when it stops, including the map.
+        // The robot-base service cleans up after itself, so don't run the kill routine:
+        // ROS may already have been started again from robot-web.
+        webModelFunctions.update('mapName', '');
+        webModelFunctions.update('mapLoaded', false);
         // Leave it 'RUNNING' and
         // let the next Behavior tick respond as it would,
         // if this function was never requested.

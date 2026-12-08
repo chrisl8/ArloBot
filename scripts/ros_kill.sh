@@ -18,6 +18,18 @@ done
 SCRIPTDIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 # echo "${SCRIPTDIR}" # For debugging
 
+# Not set when cron or pm2 started this.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+[[ -d ${XDG_RUNTIME_DIR} ]] || unset XDG_RUNTIME_DIR
+
+# run_robot_base.sh waits for this lock, so that the search below can't kill a new start.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/robot-base.lock"
+flock --wait 30 9
+
+# This is how ROS normally runs, and the clean way to stop it.
+# The rest of this script is for anything started in another way, or left over.
+systemctl --user stop robot-base 2>/dev/null
+
 # rplidar_node only stops the lidar motor when it gets SIGINT (Ctrl+C).
 # Any other way of killing it leaves the lidar spinning, so stop it first.
 if pkill --signal INT -f rplidar_node; then
@@ -54,13 +66,7 @@ if (pkill --ignore-ancestors -f ros); then
   done
 fi
 echo "Everything Killed."
-# Backstop in case rplidar_node died without stopping the motor.
-"${SCRIPTDIR}/stop_rplidar_motor.sh"
 if [[ -f nohup.out ]]; then
   rm nohup.out
 fi
-# USB Relay Controller
-if [[ $(jq '.useUSBrelay' "${HOME}/.arlobot/personalDataForBehavior.json") == true ]]; then
-  echo "Turning off all relays"
-  "${SCRIPTDIR}/switch_relay_name.sh" all off
-fi
+"${SCRIPTDIR}/robot_base_cleanup.sh"

@@ -1,0 +1,13 @@
+# The new web interface (robot-web/), on port 8081.
+[Unit]
+Description=Robot web interface
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=%h/ArloBot/scripts/start_robot_web.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

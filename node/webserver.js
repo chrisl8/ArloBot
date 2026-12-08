@@ -20,6 +20,7 @@ const wayPointEditor = new WayPoints();
 const rosInterface = require('./rosInterface');
 const updateMapList = require('./updateMapList');
 const LCD = require('./LCD');
+const killROS = require('./killROS');
 const isValidName = require('./isValidName');
 const publicPersonalData = require('./publicPersonalData');
 
@@ -215,6 +216,10 @@ async function start() {
     socket.on('stopROS', () => {
       console.log(`Stop ROS requested by ${address}`);
       webModelFunctions.update('ROSstart', false);
+      // startROS.js only stops ROS if it was started here, not in robot-web or a terminal.
+      if (webModel.ROSisRunning && !robotModel.RosProcess.started) {
+        killROS(false);
+      }
     });
 
     socket.on('haltRobot', () => {

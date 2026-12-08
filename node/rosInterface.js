@@ -405,6 +405,11 @@ function pollROS() {
     // console.log('Connection to ROSLIB Websocket server closed.');
     webModelFunctions.scrollingStatusUpdate('ROSLIB Websocket closed');
     webModelFunctions.update('haltConfirmed', null);
+    // ROS may have been stopped somewhere else, such as in robot-web.
+    // If it was started here, startROS.js keeps track of it.
+    if (!robotModel.RosProcess.started) {
+      webModelFunctions.update('ROSisRunning', false);
+    }
     // updateConnectedButton();
     setTimeout(pollROS, longDelay);
   });
