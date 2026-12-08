@@ -464,6 +464,10 @@ npm update
 printf "\n${YELLOW}[Building React website]${NC}\n"
 npm run build
 
+printf "\n${YELLOW}[Installing the new web interface and its services]${NC}\n"
+"${HOME}/ArloBot/scripts/install_robot_web.sh"
+cd "${HOME}/ArloBot/website"
+
 # 2026 revival: Cypress (cypress-tests/) is no longer installed on the robot. Those tests are stale,
 # and if revived they should run from a dev machine against the robot, not on the Pi itself.
 
