@@ -5,6 +5,7 @@ import { RouterProvider } from 'react-router/dom';
 import './index.css';
 import { Layout } from './layout/Layout';
 import { Diagnostics } from './screens/Diagnostics';
+import { Drive } from './screens/Drive';
 import { Placeholder } from './screens/Placeholder';
 
 const router = createBrowserRouter([
@@ -13,12 +14,7 @@ const router = createBrowserRouter([
     children: [
       {
         path: '/drive',
-        element: (
-          <Placeholder
-            title="Drive"
-            text="The joystick and speed controls come in the next step, together with the real robot."
-          />
-        ),
+        element: <Drive />,
       },
       {
         path: '/map',

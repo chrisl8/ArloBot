@@ -12,14 +12,24 @@ import { create } from 'zustand';
 
 /** Longer than the slowest Resume, which can wait for both Nav2 and the robot. */
 const REPLY_TIMEOUT_MS = 6000;
+const DRIVE_REPLY_TIMEOUT_MS = 1000;
+
+/** Driving is separate, so that it can't hide what happened to a STOP. */
+type ButtonCommand = Exclude<Command, { type: 'drive' }>;
 
 interface RobotStore {
   connected: boolean;
   /** Null until the server sends it, and whenever there is no connection. */
   state: RobotState | null;
-  pending: Command['type'] | null;
+  pending: ButtonCommand['type'] | null;
   /** What went wrong with the last command. */
-  problem: { command: Command['type']; text: string; warning: boolean } | null;
+  problem: {
+    command: ButtonCommand['type'];
+    text: string;
+    warning: boolean;
+  } | null;
+  /** Why the server refused the last joystick command. */
+  driveProblem: string | null;
 }
 
 export const useRobot = create<RobotStore>(() => ({
@@ -27,6 +37,7 @@ export const useRobot = create<RobotStore>(() => ({
   state: null,
   pending: null,
   problem: null,
+  driveProblem: null,
 }));
 
 const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
@@ -61,7 +72,7 @@ socket.on('state', (raw) => {
 
 let lastCommand = 0;
 
-export async function sendCommand(command: Command): Promise<void> {
+export async function sendCommand(command: ButtonCommand): Promise<void> {
   // Socket.io would keep this and send it on reconnecting, when it may no longer be wanted.
   if (!socket.connected) {
     return;
@@ -86,4 +97,34 @@ export async function sendCommand(command: Command): Promise<void> {
     pending: null,
     problem: text ? { command: command.type, text, warning: reply.ok } : null,
   });
+}
+
+/** Call this repeatedly while the joystick is held, and with zeros when it is let go. */
+export async function sendDrive(
+  linear: number,
+  angular: number,
+): Promise<void> {
+  const { state } = useRobot.getState();
+  const moving = linear !== 0 || angular !== 0;
+  // Without a connection the server has already stopped the robot.
+  if (!socket.connected || (moving && !state)) {
+    return;
+  }
+  // Movement is skipped if the connection is busy, but letting go must arrive.
+  const sender = moving ? socket.volatile : socket;
+  let driveProblem: string | null;
+  try {
+    const reply = commandReplySchema.parse(
+      await sender.timeout(DRIVE_REPLY_TIMEOUT_MS).emitWithAck('command', {
+        type: 'drive',
+        linear,
+        angular,
+        stateTime: state?.time ?? 0,
+      } satisfies Command),
+    );
+    driveProblem = reply.ok ? null : reply.reason;
+  } catch {
+    driveProblem = socket.connected ? 'No reply from the server' : null;
+  }
+  useRobot.setState({ driveProblem });
 }

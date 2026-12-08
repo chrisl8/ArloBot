@@ -27,10 +27,9 @@ export function isSameOrigin(
 /** Connects browsers to the robot. */
 export class Gateway {
   readonly #io: Server<ClientToServerEvents, ServerToClientEvents>;
-  readonly #state: StateStore;
   readonly #emergencyStop: EmergencyStop;
   readonly #drive: Drive;
-  #sendTimer: NodeJS.Timeout | undefined;
+  readonly #sendTimer: NodeJS.Timeout;
 
   constructor(
     http: HttpServer,
@@ -38,7 +37,6 @@ export class Gateway {
     emergencyStop: EmergencyStop,
     drive: Drive,
   ) {
-    this.#state = state;
     this.#emergencyStop = emergencyStop;
     this.#drive = drive;
     this.#io = new Server(http, {
@@ -65,16 +63,15 @@ export class Gateway {
       });
       socket.on('disconnect', () => drive.letGo(socket.id));
     });
-    state.on('change', () => {
-      this.#sendTimer ??= setTimeout(() => {
-        this.#sendTimer = undefined;
-        this.#io.emit('state', this.#state.get());
-      }, STATE_INTERVAL_MS);
-    });
+    // Sent even if nothing changed, because driving needs a recent state.
+    // Volatile means that a slow connection skips some instead of falling behind.
+    this.#sendTimer = setInterval(() => {
+      this.#io.volatile.emit('state', state.get());
+    }, STATE_INTERVAL_MS);
   }
 
   async close(): Promise<void> {
-    clearTimeout(this.#sendTimer);
+    clearInterval(this.#sendTimer);
     await this.#io.close();
   }
 

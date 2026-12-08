@@ -49,6 +49,10 @@ class RobotServer {
     this.#process?.kill('SIGSTOP');
   }
 
+  unfreeze(): void {
+    this.#process?.kill('SIGCONT');
+  }
+
   async control(changes: Partial<SimulatorControls>): Promise<void> {
     const response = await fetch(`${this.url}/simulator`, {
       method: 'POST',
