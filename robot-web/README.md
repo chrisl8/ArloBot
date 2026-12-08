@@ -1,8 +1,8 @@
 # robot-web
 
-The new web interface for the robot. It will replace `node/` and `website/`, which are still what the robot runs.
+The new web interface for the robot. It will replace `node/` and `website/`. Until then the robot runs both.
 
-It works with a simulated robot and the real one. It has STOP and Resume, the status strip, and the Drive and Diagnostics screens. Map and Tasks are placeholders.
+It works with a simulated robot and the real one. It has STOP and Resume, starting and stopping ROS, the status strip, and the Drive and Diagnostics screens. Map and Tasks are placeholders.
 
 ## Run it
 
@@ -26,17 +26,22 @@ To run the built version, use `npm run build` and `npm start`, then open http://
 
 ## On the robot
 
-Install it, and repeat this after an update. ROS has to be set up in the terminal for the last line, which takes about 2 minutes.
+`setup-jazzy.sh` installs it. To update only this, run `git pull` and then `install_robot_web.sh`, which takes some minutes and doesn't need sudo. Then open port 8081 on the robot. There is no login, so anybody on the network can drive the robot, as with the old site.
+
+It runs beside the old web server, and both share STOP. There are two systemd user services, in `systemd/` at the top of the repository:
+
+| Service      | What it is      | On boot | If it fails        |
+| ------------ | --------------- | ------- | ------------------ |
+| `robot-web`  | This web server | Starts  | Starts again       |
+| `robot-base` | All of ROS      | No      | The page shows why |
+
+This page, the old site, `ros_start.sh` and `ros_kill.sh` all control the same `robot-base`, so it doesn't matter which of them started it. The old server stops ROS after 15 minutes without driving.
 
 ```bash
-cd ~/ArloBot/robot-web
-npm ci
-npm run build
-source ~/ros2_ws/install/setup.bash
-cd ros && npm ci
+systemctl --user status robot-web       # or start, stop, restart
+journalctl --user -u robot-web -f       # its log
+journalctl --user -u robot-base -f      # the log of ROS
 ```
-
-Then run `start_robot_web.sh` and open port 8081 on the robot. It runs beside the old web server, which is still needed to start and stop ROS. Both share STOP. There is no login, so anybody on the network can drive the robot, as with the old site.
 
 `rclnodejs` is in `ros/`, outside the npm workspaces, because it can only be installed where ROS is. `npm audit` reports its `tar` dependency. It is used only by node-gyp, to unpack the Node headers from nodejs.org if there is no prebuilt binary. The fixed version, `tar` 8, breaks node-gyp 12.
 
@@ -53,7 +58,7 @@ npm run e2e                      # browser tests, at phone and desktop size
 
 - `shared/`: Zod schemas for everything sent between the server and the browser, and the types made from them.
 - `server/`: runs as TypeScript directly in Node, with no build step.
-  - `robot/`: the robot behind one interface (`RobotAdapter`), the STOP rules and the robot's state.
+  - `robot/`: the robot behind one interface (`RobotAdapter`), the STOP rules, the robot's state, and the service that runs ROS (`RosService`, `RosControl`).
   - `gateway/`: talks to browsers.
   - `brain/`: will run tasks. It must not import from `gateway/`.
 - `ros/`: `rclnodejs`, installed only on the robot.
@@ -69,4 +74,8 @@ npm run e2e                      # browser tests, at phone and desktop size
 - After a STOP, a lost connection or anything else that ends driving, the joystick must be touched again.
 - Send one zero when driving ends and then nothing, or Nav2 can't drive.
 - The browser never queues a command while disconnected.
+- STOP and driving depend on what the robot reports (`rosConnected`), never on the state of the service (`ros`).
+- Stopping ROS presses STOP first, and goes ahead even if the robot doesn't answer.
+- Nothing may cover the STOP button, so ask questions in the page and not in a dialog.
+- Keep "ros" out of service names and of the arguments of anything that the server runs. `ros_kill.sh` kills every command with that in it.
 - The STOP button never moves and never turns into Resume. It acts on touch, because a second finger doesn't make a click.

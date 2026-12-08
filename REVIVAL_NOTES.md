@@ -92,6 +92,14 @@ If something breaks, check here first to see whether one of these changes caused
   - After a 3 s freeze with the thumb still down, the robot set off again. Now the joystick has to be let go after more than 1 s without driving.
   - STOP and Resume work across the old and new sites in both directions. On Resume from the new site, STOP can flicker on again for a moment, because the old server repeats its STOP until it notices that the file has gone. The old server also releases the robot a little later, so it now checks the STOP file first. STOP pressed 0 to 2 s after Resume on the new site stayed on in 14 out of 14 tries.
   - Not explained: one "Unable to cancel navigation" timeout in the new server's log, before these tests. It didn't happen again.
+- **Web interface rebuild, step 3: services, and starting and stopping ROS from the new page.** ROS is now the systemd user service `robot-base` and the new server is `robot-web`, which starts on boot. `robot-web/README.md` explains them. Checked on twoflower on 2026-12-07 with STOP on:
+  - Starting and stopping ROS from the new page, the old site and a terminal, in all nine combinations: both sites showed the right state, no ROS processes were left and the new server kept running. ROS takes 15 to 19 s to start and 6 to 13 s to stop.
+  - A failed start and a crashed `ros2 launch` show as failed, with the end of the log. Nothing is left running.
+  - With `propeller_node` killed, it takes about 20 s until the page says that ROS is not responding, because ROS keeps listing it. The STOP state becomes unknown after 4 s.
+  - With the new server killed, it was back and showing ROS after 14 s. ROS kept running and STOP stayed on.
+  - The old server's idle timeout also stops ROS that was started through the new server, after 15 minutes.
+  - `propeller_node` now stops the wheels when it exits. Before, only the board's own 5 s limit did.
+  - **Not tested yet:** a reboot, and stopping ROS while the wheels turn, including when `ros2 launch` crashes.
 - **The Propeller board sometimes never finished starting.** It repeated "Propeller Activity Board Ready" and sent no status. Until it is initialized, the board reads one packet every 500 ms into a 64 byte buffer. `propeller_node` answers each "Ready" with two packets, and `watchDog()`, which has run every second since `b41e144`, sent the settings as well. A simulation of the buffer got stuck in the same way, and not without the extra packet. `watchDog()` now sends settings only after 1.5 s without a "Ready". On twoflower with STOP on, one of the two starts whose logs I compared before the fix was stuck for its whole 50 s; after it, 10 out of 10 worked, about 1 to 1.5 s after the first "Ready". No firmware change.
 
 ## Hardware notes

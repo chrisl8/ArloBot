@@ -396,7 +396,8 @@ All of the functions above also have quick launch scripts.
 
 ### Start ROS ###
 Start the robot ROS code:  
-`ros_start.sh`
+`ros_start.sh`  
+ROS runs as a service. This starts it and shows its log, and Ctrl+C stops it.
 ### Basic TeleOp with Keyboard ###
 `start-keyboard-teleop.sh`
 ### Remote Control with an xBox 360 Joystick ###
@@ -425,6 +426,9 @@ Note that xBox 360 Controller operation is always live when ROS is running this 
 # Web Based Operation #
 
 Finally, the entire robot can be operated from the web.  
+The new web interface is at http://<robot_ip_address>:8081/ and can drive the robot and start and stop ROS. See [robot-web/README.md](robot-web/README.md).  
+The rest of this section is about the old one, which it will replace.
+
 Go to http://<robot_ip_address>:8080/
 
 All the basic robot operations are available.  

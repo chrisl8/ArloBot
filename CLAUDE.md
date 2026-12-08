@@ -20,7 +20,7 @@ Install/update everything (also the CI "Setup Script Test"; it is idempotent and
 
 ROS package build (from `~/ros2_ws`, after `source /opt/ros/jazzy/setup.bash`): `colcon build --symlink-install`, or `scripts/ros_rebuild.sh`. Don't build and run ROS in the same terminal. ROS is deliberately **not** sourced in the login profile; scripts source `~/ros2_ws/install/setup.bash` themselves.
 
-Run ROS: `scripts/ros_start.sh`. It sources `scripts/ros_prep.sh`, which finds the USB ports and exports `personalDataForBehavior.json` values as env vars, then runs `ros2 launch arlobot_ros robot_launch.py`. The launch files read those env vars, so launching directly needs them set; the comment block at the top of `robot_launch.py` lists them. Stop with `scripts/ros_kill.sh`.
+Run ROS: `scripts/ros_start.sh`. It starts the systemd user service `robot-base` (`systemd/`) and shows its log. The service runs `scripts/run_robot_base.sh`, which sources `scripts/ros_prep.sh`, which finds the USB ports and exports `personalDataForBehavior.json` values as env vars, then runs `ros2 launch arlobot_ros robot_launch.py`. The launch files read those env vars, so launching directly needs them set; the comment block at the top of `robot_launch.py` lists them. Stop with `scripts/ros_kill.sh`. It kills every command containing "ros", so keep that out of the names and arguments of things that must survive, such as the `robot-web` service. The log is `journalctl --user -u robot-base`.
 
 Node server (`node/`):
 - `npm test`: Jest, matching `**/*Spec.js` in `node/spec/`
@@ -55,6 +55,6 @@ Three cooperating layers, plus firmware, and a replacement web interface in prog
 
 4. **Website** (`website/`): a React UI that receives `webModel` over socket.io from the Node server and also connects directly to rosbridge on port 9090 (`src/utils/RosService.jsx`).
 
-5. **`robot-web/`**: the replacement for `node/` and `website/`, in progress. It is a separate npm workspace (TypeScript, with a committed lockfile, so use `npm ci`) with STOP, driving and some status so far. It runs against a simulated robot by default. On the robot it connects to ROS with rclnodejs (`robot-web/ros/`, installed only there) and is started by hand with `scripts/start_robot_web.sh`, on port 8081, next to `node/` and `website/`, which still do everything else. Both servers share `~/.arlobot/status/STOP`. Run `npm run check`, `npm test` and `npm run e2e` there before committing. Read `robot-web/README.md` first, especially "Rules to keep".
+5. **`robot-web/`**: the replacement for `node/` and `website/`, in progress. It is a separate npm workspace (TypeScript, with a committed lockfile, so use `npm ci`) with STOP, driving, starting and stopping ROS and some status so far. It runs against a simulated robot by default. On the robot it connects to ROS with rclnodejs (`robot-web/ros/`, installed only there) and runs as the systemd user service `robot-web`, on port 8081 (install or update it with `scripts/install_robot_web.sh`), next to `node/` and `website/`, which still do everything else. Both servers share `~/.arlobot/status/STOP`. Run `npm run check`, `npm test` and `npm run e2e` there before committing. Read `robot-web/README.md` first, especially "Rules to keep".
 
 `cypress-tests/` holds old E2E tests for the web UI (no npm test script). They are known to need updating.
