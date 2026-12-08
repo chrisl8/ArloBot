@@ -1,0 +1,9 @@
+{
+  "name": "robot-web-ros",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Installed only on the robot, because rclnodejs needs ROS. See ../README.md",
+  "dependencies": {
+    "rclnodejs": "2.3.2"
+  }
+}

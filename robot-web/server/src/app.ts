@@ -5,8 +5,10 @@ import express from 'express';
 import type { Config } from './config.ts';
 import { Gateway } from './gateway/Gateway.ts';
 import { simulatorRoutes } from './gateway/simulatorRoutes.ts';
+import { connectToRos } from './robot/connectToRos.ts';
 import { Drive } from './robot/Drive.ts';
 import { EmergencyStop } from './robot/EmergencyStop.ts';
+import { RosRobot } from './robot/RosRobot.ts';
 import { SimulatedRobot } from './robot/SimulatedRobot.ts';
 import { StateStore } from './robot/StateStore.ts';
 import { StopFile } from './robot/StopFile.ts';
@@ -15,15 +17,19 @@ const webFolder = join(import.meta.dirname, '../../web/dist');
 
 export async function startApp(config: Config) {
   const stopFile = new StopFile(config.stateFolder);
-  // The real robot comes in the next step. It must not get the simulator routes.
-  const robot = new SimulatedRobot(stopFile);
+  const robot =
+    config.robot === 'ros'
+      ? new RosRobot(await connectToRos())
+      : new SimulatedRobot(stopFile);
   const state = new StateStore(robot);
   const emergencyStop = new EmergencyStop(robot, state, stopFile);
   const drive = new Drive(robot, state);
 
   const app = express();
   app.disable('x-powered-by');
-  app.use('/simulator', simulatorRoutes(robot));
+  if (robot instanceof SimulatedRobot) {
+    app.use('/simulator', simulatorRoutes(robot));
+  }
   app.use(express.static(webFolder));
   // Every other page address is a screen in the web app.
   app.get('/{*path}', (_request, response) => {
@@ -40,7 +46,6 @@ export async function startApp(config: Config) {
 
   return {
     port: (http.address() as AddressInfo).port,
-    robot,
     async close() {
       await gateway.close(); // Also closes the HTTP server
       drive.close();

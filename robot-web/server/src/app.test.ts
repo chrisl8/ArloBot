@@ -20,7 +20,12 @@ describe('server', () => {
 
   beforeEach(async () => {
     stateFolder = mkdtempSync(join(tmpdir(), 'robot-web-test-'));
-    app = await startApp({ host: '127.0.0.1', port: 0, stateFolder });
+    app = await startApp({
+      robot: 'simulated',
+      host: '127.0.0.1',
+      port: 0,
+      stateFolder,
+    });
     socket = io(`http://127.0.0.1:${app.port}`);
     state = undefined;
     socket.on('state', (raw) => {
@@ -71,8 +76,9 @@ describe('server', () => {
         body: JSON.stringify(body),
       });
     expect((await post({ fly: true })).status).toBe(400);
-    expect((await post({ driving: true })).status).toBe(200);
-    expect(app.robot.controls.driving).toBe(true);
+    const response = await post({ driving: true });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ driving: true });
   });
 });
 
@@ -87,5 +93,19 @@ describe('readConfig', () => {
 
   it('listens only on this machine by default', () => {
     expect(readConfig({})).toMatchObject({ host: '127.0.0.1', port: 8081 });
+  });
+
+  it('uses the simulated robot unless told otherwise', () => {
+    expect(readConfig({}).robot).toBe('simulated');
+    expect(() => readConfig({ ROBOT_WEB_ROBOT: 'real' })).toThrow('must be');
+  });
+
+  it('shares the stop file of propeller_node with the real robot', () => {
+    expect(readConfig({ ROBOT_WEB_ROBOT: 'ros' }).stateFolder).toBe(
+      join(homedir(), '.arlobot/status'),
+    );
+    expect(() =>
+      readConfig({ ROBOT_WEB_ROBOT: 'ros', ROBOT_WEB_STATE_FOLDER: '/tmp' }),
+    ).toThrow('only for the simulated robot');
   });
 });
