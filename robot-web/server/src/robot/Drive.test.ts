@@ -96,6 +96,21 @@ it('refuses movement based on an old or unknown state, but always accepts a zero
   expect(speed()?.linear).toBe(0);
 });
 
+it('carries on after a short gap, but not after a long one until the joystick is let go', async () => {
+  await hold(500);
+  await wait(700);
+  expect(speed()?.linear).toBe(0);
+  expect(await hold(200)).toEqual({ ok: true });
+  expect(speed()?.linear).toBe(0.2);
+
+  await wait(1500);
+  expect(await hold(1000)).toMatchObject({ ok: false });
+  expect(speed()?.linear).toBe(0);
+  send(0);
+  expect(await hold(200)).toEqual({ ok: true });
+  expect(speed()?.linear).toBe(0.2);
+});
+
 it('does not move after STOP and Resume until the joystick is let go', async () => {
   await hold(500);
   await emergencyStop.stop();

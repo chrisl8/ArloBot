@@ -137,6 +137,23 @@ test('commands held up by a frozen server do not move the robot later', async ({
   await expect(speed(page)).toHaveText(STOPPED);
 });
 
+test('a joystick held through a long freeze has to be let go first', async ({
+  page,
+  robot,
+}) => {
+  await push(page);
+  await expect(speed(page)).toHaveText('0.15 m/s');
+  robot.freeze();
+  await page.waitForTimeout(2000);
+  robot.unfreeze();
+  await expect(page.getByText('Let go of the joystick first')).toBeVisible();
+  await expect(speed(page)).toHaveText(STOPPED);
+  await page.mouse.up();
+  await push(page);
+  await expect(speed(page)).toHaveText('0.15 m/s');
+  await page.mouse.up();
+});
+
 test('tells a second browser that somebody else is driving', async ({
   page,
   robot,

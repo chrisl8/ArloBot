@@ -65,7 +65,7 @@ npm run e2e                      # browser tests, at phone and desktop size
 - `null` in the robot's state means unknown. Never show an old value once reports stop arriving.
 - STOP acts first and is saved second. A newer STOP beats a Resume in progress. An unconfirmed STOP is repeated, a Resume never is.
 - The old server shares the `STOP` file. If it appears, stop. If somebody else removes it, stop asking for a stop, but don't release the robot.
-- The robot never moves because of an old command. Drive commands return the time of the newest state, and the server refuses them if that is too old.
+- The robot never moves because of an old command. Drive commands return the time of the newest state, and the server refuses them if that is too old. After more than a second without driving, a joystick that is still held has to be let go first.
 - After a STOP, a lost connection or anything else that ends driving, the joystick must be touched again.
 - Send one zero when driving ends and then nothing, or Nav2 can't drive.
 - The browser never queues a command while disconnected.

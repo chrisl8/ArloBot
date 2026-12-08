@@ -10,6 +10,8 @@ import type { StateStore } from './StateStore.ts';
 const MAX_STATE_AGE_MS = 500;
 /** The browser repeats its command every 100 ms while the joystick is held. */
 const SILENCE_MS = 300;
+/** After a longer gap than this, a joystick that is still held may not set the robot off again. */
+const MAX_GAP_MS = 1000;
 
 const limit = (value: number, max: number) =>
   Math.max(-max, Math.min(max, value));
@@ -28,6 +30,8 @@ export class Drive {
    * Once it may not, it has to be let go first.
    */
   readonly #held = new Map<string, boolean>();
+  /** When each of those was touched, or last moved the robot. */
+  readonly #lastMoved = new Map<string, number>();
   #driver: string | undefined;
   #silenceTimer: NodeJS.Timeout | undefined;
 
@@ -52,6 +56,13 @@ export class Drive {
       return { ok: true };
     }
 
+    const { time } = this.#state.get();
+    const lastMoved = this.#lastMoved.get(browser) ?? time;
+    this.#lastMoved.set(browser, lastMoved);
+    if (this.#held.has(browser) && time - lastMoved > MAX_GAP_MS) {
+      this.#held.set(browser, false);
+    }
+
     const allowed =
       this.#held.get(browser) ??
       (this.#ready() &&
@@ -72,7 +83,7 @@ export class Drive {
       return refuse('Somebody else is driving');
     }
 
-    const age = this.#state.get().time - command.stateTime;
+    const age = time - command.stateTime;
     if (age < 0 || age > MAX_STATE_AGE_MS) {
       // Not repeated, so the silence timer stops the robot if this goes on.
       return refuse('The connection is too slow to drive');
@@ -85,6 +96,7 @@ export class Drive {
         console.error('Unable to cancel navigation:', error);
       });
     }
+    this.#lastMoved.set(browser, time);
     clearTimeout(this.#silenceTimer);
     this.#silenceTimer = setTimeout(() => this.#halt(), SILENCE_MS);
     this.#send(linear, angular);
@@ -94,6 +106,7 @@ export class Drive {
   /** The joystick was let go, or the browser has gone. */
   letGo(browser: string): void {
     this.#held.delete(browser);
+    this.#lastMoved.delete(browser);
     if (this.#driver === browser) {
       this.#halt();
     }
