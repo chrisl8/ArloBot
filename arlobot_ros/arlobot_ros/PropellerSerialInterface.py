@@ -118,7 +118,15 @@ class PropellerSerialInterface(object):
                 return False
             time.sleep(0.001)
             waiting = waiting + 1
-        self._serialWriteInProgress = True
+        try:
+            self._serialWriteInProgress = True
+            return self._Send(packetType, data, debug)
+        finally:
+            # Also if a signal interrupts the send. Otherwise the stop that
+            # propeller_node sends when it exits would wait for the timeout above.
+            self._serialWriteInProgress = False
+
+    def _Send(self, packetType, data, debug):
         if packetType == "test":
             dataType = "t".encode("ascii")
             dataToSend = self._PackDataPacketTest(data)
@@ -179,13 +187,11 @@ class PropellerSerialInterface(object):
                 )
         else:
             self._output("Send Error: Unknown data type")
-            self._serialWriteInProgress = False
             return False
         dataToSend = self._AddCheckSum(dataToSend)
         dataToSend = self._EncodeHighBytes(dataToSend)
         if len(dataToSend) > self._maximumSerialDataLength:
             self._output("Send Error: Attempted to send more bytes than allowed")
-            self._serialWriteInProgress = False
             return False
         txLen = len(dataToSend)
         dataToSend = self._EncodeFinalDataPacket(dataToSend, txLen, dataType)
@@ -200,13 +206,10 @@ class PropellerSerialInterface(object):
                 self._output(
                     "Send Error: Timed out waiting after Serial Write to not be busy."
                 )
-                # Without this, one timeout would block every later send, including stops.
-                self._serialWriteInProgress = False
                 return False
             time.sleep(self._serialWriteDelay)
             readyToWrite = self._SerialDataGateway.PropellerReady()
             waiting = waiting + 1
-        self._serialWriteInProgress = False
         if debug:
             return len(dataToSend)
         return True

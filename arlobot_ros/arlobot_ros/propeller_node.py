@@ -765,7 +765,7 @@ class PropellerComm(Node):
         if self._serialAvailable:
             # Before logging anything, which may fail if ros2 launch crashed.
             if not self._send_stop():
-                # The signal may have interrupted a send, which leaves the port marked as busy.
+                # Another thread may be stuck in a send. The stop is more important.
                 self.serialInterface._serialWriteInProgress = False
                 self._send_stop()
             if self._stopPending:
