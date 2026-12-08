@@ -1,3 +1,4 @@
+const fs = require('fs');
 const ROSLIB = require('roslib');
 const personalData = require('./personalData');
 const webModel = require('./webModel');
@@ -6,6 +7,8 @@ const tts = require('./tts');
 const robotModel = require('./robotModel');
 // Set last movement to now to initiate the idle timer
 robotModel.lastMovementTime = Date.now();
+
+const stopFile = `${process.env.HOME}/.arlobot/status/STOP`;
 
 // Copied from arloweb.js
 /** @namespace personalData.rosLibDelay */
@@ -108,8 +111,9 @@ function setEmergencyStop(stop) {
   const release = () => {
     if (!released) {
       released = true;
-      // Stop may have been pressed again while waiting.
-      if (!webModel.haltRobot) {
+      // Stop may have been pressed again while waiting, here or in robot-web,
+      // which shares the file. We may not have noticed the file yet, so look at it.
+      if (!webModel.haltRobot && !fs.existsSync(stopFile)) {
         callEmergencyStopService(false);
       }
     }

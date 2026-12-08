@@ -41,7 +41,7 @@ from .OdomStationaryBroadcaster import OdomStationaryBroadcaster
 EMERGENCY_STOP_FILE = os.path.expanduser("~/.arlobot/status/STOP")
 # Stop the robot if it is moving and no cmd_vel has arrived for this many seconds.
 # The Propeller board has its own timeout (ROS_TIMEOUT), but that is 5 seconds by default.
-VELOCITY_COMMAND_TIMEOUT = 1.0
+VELOCITY_COMMAND_TIMEOUT = 0.5
 # The Propeller board says "ready" every 500 ms until it is initialized.
 # After this many seconds without one, it is initialized or not there.
 READY_TIMEOUT = 1.5
