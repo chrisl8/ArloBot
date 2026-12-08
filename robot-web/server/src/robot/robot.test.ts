@@ -196,6 +196,52 @@ describe('emergency stop', () => {
       ok: true,
       warning: expect.stringContaining('disk full') as string,
     });
-    expect(state.get().stop.confirmed).toBe(true);
+    // The missing file must not look like a Resume from another program.
+    await wait(5000);
+    expect(state.get().stop).toEqual({ requested: true, confirmed: true });
+  });
+});
+
+describe('a stop file shared with another program', () => {
+  const addFile = () => writeFileSync(join(folder, 'STOP'), '');
+  const removeFile = () => rmSync(join(folder, 'STOP'));
+
+  it('stops when the file appears', async () => {
+    robot.control({ driving: true });
+    await wait(500);
+    addFile();
+    await wait(1100);
+    expect(state.get().stop).toEqual({ requested: true, confirmed: true });
+    expect(speed()).toBe(0);
+  });
+
+  it('does not stop the robot again after the other program resumes it', async () => {
+    await emergencyStop.stop();
+    removeFile();
+    await robot.setEmergencyStop(false);
+    const send = vi.spyOn(robot, 'setEmergencyStop');
+    await wait(5000);
+    expect(send).not.toHaveBeenCalled();
+    expect(state.get().stop).toEqual({ requested: false, confirmed: false });
+  });
+
+  it('does not release the robot because the file has gone', async () => {
+    await emergencyStop.stop();
+    removeFile();
+    await wait(5000);
+    expect(state.get().stop).toEqual({ requested: false, confirmed: true });
+  });
+
+  it('a stop from the other program beats a resume in progress', async () => {
+    await emergencyStop.stop();
+    robot.control({ navigationSilent: true });
+    const release = vi.spyOn(robot, 'setEmergencyStop');
+    const resume = emergencyStop.resume();
+    await wait(1950);
+    addFile();
+    await wait(3000);
+    expect(await resume).toMatchObject({ ok: false });
+    expect(release).not.toHaveBeenCalledWith(false);
+    expect(state.get().stop).toEqual({ requested: true, confirmed: true });
   });
 });

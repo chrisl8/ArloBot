@@ -17,12 +17,15 @@ export class EmergencyStop {
   readonly #repeatTimer: NodeJS.Timeout;
   /** Counts stops, so that a Resume in progress can tell that there has been a newer one. */
   #stopCount = 0;
+  /** As we last saw or left it. A difference means that another program changed it. */
+  #fileExisted: boolean;
 
   constructor(robot: RobotAdapter, state: StateStore, file: StopFile) {
     this.#robot = robot;
     this.#state = state;
     this.#file = file;
-    state.setStopRequested(file.exists());
+    this.#fileExisted = file.exists();
+    state.setStopRequested(this.#fileExisted);
     this.#repeatTimer = setInterval(() => this.#repeat(), REPEAT_INTERVAL_MS);
   }
 
@@ -35,6 +38,7 @@ export class EmergencyStop {
     let saveError: string | undefined;
     try {
       this.#file.save();
+      this.#fileExisted = true;
     } catch (error) {
       saveError = message(error);
       console.error(`Unable to save the stop request: ${saveError}`);
@@ -58,6 +62,7 @@ export class EmergencyStop {
     const stopCount = this.#stopCount;
     try {
       this.#file.remove();
+      this.#fileExisted = false;
     } catch (error) {
       return {
         ok: false,
@@ -71,6 +76,7 @@ export class EmergencyStop {
 
     // A goal may have been set while the robot was stopped, so cancel again before releasing.
     await this.#cancelNavigation();
+    this.#followFile();
     if (stopCount !== this.#stopCount) {
       return { ok: false, reason: 'STOP was pressed again' };
     }
@@ -91,10 +97,29 @@ export class EmergencyStop {
 
   /** Only ever repeats a stop, never a release. */
   #repeat(): void {
+    this.#followFile();
     const { rosConnected, stop } = this.#state.get();
     if (rosConnected && stop.requested && stop.confirmed !== true) {
       void this.#send();
     }
+  }
+
+  /**
+   * The old web server uses the same file for its own STOP and Resume.
+   * A file that we failed to save was never there, so it can't look like a Resume.
+   */
+  #followFile(): void {
+    const exists = this.#file.exists();
+    if (exists === this.#fileExisted) {
+      return;
+    }
+    this.#fileExisted = exists;
+    this.#state.setStopRequested(exists);
+    if (exists) {
+      this.#stopCount += 1;
+      void this.#send();
+    }
+    // If it has gone, whoever removed it releases the robot. We only stop asking for a stop.
   }
 
   /** Returns the reason if the robot did not accept the stop. */

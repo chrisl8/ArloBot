@@ -10,6 +10,7 @@ import { sendCommand, useRobot } from '@/robot/useRobot';
  * Everything else appears above it.
  */
 export function StopControls() {
+  const stop = () => void sendCommand({ type: 'stop' });
   const { connected, state, pending, problem } = useRobot();
   const view = stopView({ connected, state, pending });
   const alarming = view.tone === 'warning' || view.tone === 'danger';
@@ -43,9 +44,12 @@ export function StopControls() {
         {problem && <p className="px-1 text-sm text-warning">{problem.text}</p>}
       </div>
       <Button
-        className="h-16 w-full gap-3 rounded-xl bg-destructive text-xl font-bold tracking-wide text-destructive-foreground hover:bg-destructive/90 active:brightness-125 dark:bg-destructive [&_svg]:size-7!"
+        className="h-16 touch-manipulation w-full gap-3 rounded-xl bg-destructive text-xl font-bold tracking-wide text-destructive-foreground hover:bg-destructive/90 active:brightness-125 dark:bg-destructive [&_svg]:size-7!"
         disabled={!view.canStop}
-        onClick={() => void sendCommand({ type: 'stop' })}
+        // A second finger never makes a click, and the first may be on the joystick.
+        // The click is for keyboards and screen readers. An extra stop does no harm.
+        onPointerDown={stop}
+        onClick={stop}
       >
         <OctagonX /> STOP
       </Button>
