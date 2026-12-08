@@ -55,6 +55,6 @@ Three cooperating layers, plus firmware, and a replacement web interface in prog
 
 4. **Website** (`website/`): a React UI that receives `webModel` over socket.io from the Node server and also connects directly to rosbridge on port 9090 (`src/utils/RosService.jsx`).
 
-5. **`robot-web/`**: the replacement for `node/` and `website/`, in progress. It is a separate npm workspace (TypeScript, with a committed lockfile, so use `npm ci`) and **only works with a simulated robot so far**; the robot still runs `node/` and `website/`. Run `npm run check`, `npm test` and `npm run e2e` there before committing. Read `robot-web/README.md` first, especially "Rules to keep".
+5. **`robot-web/`**: the replacement for `node/` and `website/`, in progress. It is a separate npm workspace (TypeScript, with a committed lockfile, so use `npm ci`) with STOP, driving and some status so far. It runs against a simulated robot by default. On the robot it connects to ROS with rclnodejs (`robot-web/ros/`, installed only there) and is started by hand with `scripts/start_robot_web.sh`, on port 8081, next to `node/` and `website/`, which still do everything else. Both servers share `~/.arlobot/status/STOP`. Run `npm run check`, `npm test` and `npm run e2e` there before committing. Read `robot-web/README.md` first, especially "Rules to keep".
 
 `cypress-tests/` holds old E2E tests for the web UI (no npm test script). They are known to need updating.

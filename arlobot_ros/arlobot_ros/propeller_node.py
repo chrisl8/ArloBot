@@ -42,6 +42,9 @@ EMERGENCY_STOP_FILE = os.path.expanduser("~/.arlobot/status/STOP")
 # Stop the robot if it is moving and no cmd_vel has arrived for this many seconds.
 # The Propeller board has its own timeout (ROS_TIMEOUT), but that is 5 seconds by default.
 VELOCITY_COMMAND_TIMEOUT = 1.0
+# The Propeller board says "ready" every 500 ms until it is initialized.
+# After this many seconds without one, it is initialized or not there.
+READY_TIMEOUT = 1.5
 
 rclpy.init()
 node = rclpy.create_node("arlobot")
@@ -65,6 +68,7 @@ class PropellerComm(Node):
         self._odometry_broadcast_timeout = 0
         self._odometry_broadcast_timeout_max = 2
         self._broadcast_static_odometry = False
+        self._lastReadyTime = None  # When the board last said that it needs init data
         self._leftMotorPower = False
         self._rightMotorPower = False
         # Store last x, y and heading for reuse when we reset
@@ -822,6 +826,7 @@ class PropellerComm(Node):
         return self._ledInputData_from_propeller[LED.led]
 
     def _propellerReadyResponseFunction(self, data):
+        self._lastReadyTime = time.monotonic()
         self.forwardTextToRosLog("Propeller Activity Board Ready")
         # When the Propeller Board first boots it will send a 'ready' message
         # until it gets init data.
@@ -1036,7 +1041,14 @@ class PropellerComm(Node):
                 )
             self._broadcast_static_odometry = True
 
-        self._getRosSettingsCompareAndSendToProp()
+        # Until the board is initialized, it reads only one packet every 500 ms, and
+        # _propellerReadyResponseFunction already sends it the settings each time.
+        # Sending more from here overflows its 64 byte buffer, and it may never start.
+        if (
+                self._lastReadyTime is None
+                or time.monotonic() - self._lastReadyTime > READY_TIMEOUT
+        ):
+            self._getRosSettingsCompareAndSendToProp()
 
     # Consolidate "clear to go" requirements here.
     def _clear_to_go(self):
