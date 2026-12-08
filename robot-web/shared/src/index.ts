@@ -32,6 +32,8 @@ export type Speed = z.infer<typeof speedSchema>;
 
 /** In all of this, null means "unknown": the robot is not reporting it right now. */
 export const robotStateSchema = z.object({
+  /** When the server sent this, in ms by its own clock. Drive commands return it. */
+  time: z.number(),
   simulated: z.boolean(),
   rosConnected: z.boolean(),
   stop: z.object({
@@ -45,9 +47,31 @@ export const robotStateSchema = z.object({
 });
 export type RobotState = z.infer<typeof robotStateSchema>;
 
+export interface SpeedLevel extends Speed {
+  name: string;
+}
+/** The fastest that the joystick can go at each setting, slowest first. */
+export const speedLevels = [
+  { name: 'Slow', linear: 0.15, angular: 0.5 },
+  { name: 'Normal', linear: 0.3, angular: 0.8 },
+  { name: 'Fast', linear: 0.5, angular: 1 },
+] as const satisfies SpeedLevel[];
+/** The server never goes faster than this, whatever it is asked for. */
+export const MAX_SPEED: Speed = speedLevels[2];
+
+/** Repeated while the joystick is held. Zero means that it was let go. */
+export const driveCommandSchema = z.strictObject({
+  type: z.literal('drive'),
+  ...speedSchema.shape,
+  /** The time of the newest state that the browser has. */
+  stateTime: z.number(),
+});
+export type DriveCommand = z.infer<typeof driveCommandSchema>;
+
 export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('stop') }),
   z.strictObject({ type: z.literal('resume') }),
+  driveCommandSchema,
 ]);
 export type Command = z.infer<typeof commandSchema>;
 
@@ -84,5 +108,7 @@ export const simulatorControlsSchema = z.strictObject({
   /** Nav2 does not answer. */
   navigationSilent: z.boolean(),
   batteryLow: z.boolean(),
+  /** The sensors see something in front of the robot. */
+  obstacle: z.boolean(),
 });
 export type SimulatorControls = z.infer<typeof simulatorControlsSchema>;

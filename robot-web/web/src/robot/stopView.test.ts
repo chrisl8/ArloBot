@@ -9,7 +9,14 @@ const view = (
   stopView({
     connected: true,
     pending: null,
-    state: { simulated: true, rosConnected, stop, status: null, speed: null },
+    state: {
+      time: 0,
+      simulated: true,
+      rosConnected,
+      stop,
+      status: null,
+      speed: null,
+    },
     ...input,
   });
 

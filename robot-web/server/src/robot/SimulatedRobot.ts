@@ -8,6 +8,8 @@ const STOP_REPORT_MS = 1000;
 const SERVICE_TIMEOUT_MS = 2000;
 /** The same as VELOCITY_COMMAND_TIMEOUT in propeller_node.py */
 const VELOCITY_COMMAND_TIMEOUT_MS = 1000;
+/** How long twist_mux prefers the web joystick over Nav2 after its last command. */
+const JOYSTICK_TIMEOUT_MS = 500;
 const DRIVE_SPEED = 0.3;
 
 const noAnswer = () =>
@@ -30,11 +32,13 @@ export class SimulatedRobot
     ignoreStop: false,
     navigationSilent: false,
     batteryLow: false,
+    obstacle: false,
   };
   #timer: NodeJS.Timeout | undefined;
   #latched = false;
   #speed = { linear: 0, angular: 0 };
   #lastCommandTime = 0;
+  #lastJoystickTime = 0;
   #lastStopReport = 0;
 
   constructor(stopFile: StopFile) {
@@ -68,13 +72,9 @@ export class SimulatedRobot
     }
   }
 
-  /** What arrives on /cmd_vel */
   drive(linear: number, angular: number): void {
-    if (!this.#controls.ros || this.#controls.silent || this.#latched) {
-      return;
-    }
-    this.#lastCommandTime = Date.now();
-    this.#speed = { linear, angular };
+    this.#lastJoystickTime = Date.now();
+    this.#handleVelocity(linear, angular);
   }
 
   async setEmergencyStop(active: boolean): Promise<void> {
@@ -112,6 +112,16 @@ export class SimulatedRobot
     }
   }
 
+  /** What propeller_node does with /cmd_vel */
+  #handleVelocity(linear: number, angular: number): void {
+    const { ros, silent, obstacle } = this.#controls;
+    if (!ros || silent || this.#latched) {
+      return;
+    }
+    this.#lastCommandTime = Date.now();
+    this.#speed = { linear: obstacle ? Math.min(linear, 0) : linear, angular };
+  }
+
   #halt(): void {
     this.#speed = { linear: 0, angular: 0 };
   }
@@ -122,19 +132,22 @@ export class SimulatedRobot
   }
 
   #tick(): void {
-    const { ros, silent, driving, navigating, batteryLow } = this.#controls;
+    const { ros, silent, driving, navigating, batteryLow, obstacle } =
+      this.#controls;
     if (!ros || silent) {
       return;
     }
-    if (driving || navigating) {
-      this.drive(DRIVE_SPEED, 0);
+    const joystickActive =
+      Date.now() - this.#lastJoystickTime < JOYSTICK_TIMEOUT_MS;
+    if ((driving || navigating) && !joystickActive) {
+      this.#handleVelocity(DRIVE_SPEED, 0);
     }
     if (Date.now() - this.#lastCommandTime > VELOCITY_COMMAND_TIMEOUT_MS) {
       this.#halt();
     }
     this.emit('speed', { ...this.#speed });
     this.emit('status', {
-      safe_to_proceed: true,
+      safe_to_proceed: !obstacle,
       safe_to_recede: true,
       escaping: false,
       abd_speed_limit: 100,

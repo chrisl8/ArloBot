@@ -20,6 +20,8 @@ export interface RobotAdapter extends EventEmitter<RobotEvents> {
    * Calls must reach the robot in the order they were made.
    */
   setEmergencyStop(active: boolean): Promise<void>;
+  /** Must be repeated, because the robot soon stops without new commands. */
+  drive(linear: number, angular: number): void;
   /** Cancel every navigation goal. Rejects if there is no answer, and may be slow to. */
   cancelNavigation(): Promise<void>;
 }

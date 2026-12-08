@@ -75,6 +75,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
 
   get(): RobotState {
     return {
+      time: performance.now(), // Unlike the date, this never jumps
       simulated: this.#simulated,
       rosConnected: this.#rosConnected,
       stop: {

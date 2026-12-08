@@ -7,6 +7,7 @@ import {
   type ServerToClientEvents,
 } from '@robot-web/shared';
 import { Server } from 'socket.io';
+import type { Drive } from '../robot/Drive.ts';
 import type { EmergencyStop } from '../robot/EmergencyStop.ts';
 import type { StateStore } from '../robot/StateStore.ts';
 
@@ -28,15 +29,18 @@ export class Gateway {
   readonly #io: Server<ClientToServerEvents, ServerToClientEvents>;
   readonly #state: StateStore;
   readonly #emergencyStop: EmergencyStop;
+  readonly #drive: Drive;
   #sendTimer: NodeJS.Timeout | undefined;
 
   constructor(
     http: HttpServer,
     state: StateStore,
     emergencyStop: EmergencyStop,
+    drive: Drive,
   ) {
     this.#state = state;
     this.#emergencyStop = emergencyStop;
+    this.#drive = drive;
     this.#io = new Server(http, {
       serveClient: false,
       // The defaults take 45 seconds to notice a lost connection,
@@ -52,13 +56,14 @@ export class Gateway {
     this.#io.on('connection', (socket) => {
       socket.emit('state', state.get());
       socket.on('command', (command, reply) => {
-        void this.#handle(command).then((result) => {
+        void this.#handle(socket.id, command).then((result) => {
           // A client can leave this out, whatever the types say.
           if (typeof reply === 'function') {
             reply(result);
           }
         });
       });
+      socket.on('disconnect', () => drive.letGo(socket.id));
     });
     state.on('change', () => {
       this.#sendTimer ??= setTimeout(() => {
@@ -73,25 +78,30 @@ export class Gateway {
     await this.#io.close();
   }
 
-  async #handle(raw: unknown): Promise<CommandReply> {
+  async #handle(browser: string, raw: unknown): Promise<CommandReply> {
     const command = commandSchema.safeParse(raw);
     if (!command.success) {
       return { ok: false, reason: 'The server does not know this command' };
     }
     try {
-      return await this.#run(command.data);
+      return await this.#run(browser, command.data);
     } catch (error) {
       console.error(error);
       return { ok: false, reason: 'The server had an internal error' };
     }
   }
 
-  #run(command: Command): Promise<CommandReply> {
+  #run(
+    browser: string,
+    command: Command,
+  ): CommandReply | Promise<CommandReply> {
     switch (command.type) {
       case 'stop':
         return this.#emergencyStop.stop();
       case 'resume':
         return this.#emergencyStop.resume();
+      case 'drive':
+        return this.#drive.drive(browser, command);
     }
   }
 }
