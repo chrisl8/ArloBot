@@ -10,6 +10,8 @@ const labels: Record<keyof SimulatorControls, string> = {
   driving: 'Joystick held forward',
   navigating: 'Navigating to a goal',
   ros: 'ROS running',
+  slowStart: 'ROS starts slowly',
+  failStart: 'ROS fails to start',
   silent: 'Robot stops answering',
   ignoreStop: 'Robot ignores STOP',
   navigationSilent: 'Nav2 stops answering',

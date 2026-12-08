@@ -8,10 +8,13 @@ import { simulatorRoutes } from './gateway/simulatorRoutes.ts';
 import { connectToRos } from './robot/connectToRos.ts';
 import { Drive } from './robot/Drive.ts';
 import { EmergencyStop } from './robot/EmergencyStop.ts';
+import { RosControl } from './robot/RosControl.ts';
 import { RosRobot } from './robot/RosRobot.ts';
 import { SimulatedRobot } from './robot/SimulatedRobot.ts';
+import { SimulatedRosService } from './robot/SimulatedRosService.ts';
 import { StateStore } from './robot/StateStore.ts';
 import { StopFile } from './robot/StopFile.ts';
+import { SystemdRosService } from './robot/SystemdRosService.ts';
 
 const webFolder = join(import.meta.dirname, '../../web/dist');
 
@@ -24,6 +27,14 @@ export async function startApp(config: Config) {
   const state = new StateStore(robot);
   const emergencyStop = new EmergencyStop(robot, state, stopFile);
   const drive = new Drive(robot, state);
+  const rosControl = new RosControl(
+    robot instanceof SimulatedRobot
+      ? new SimulatedRosService(robot)
+      : new SystemdRosService(),
+    robot,
+    state,
+    emergencyStop,
+  );
 
   const app = express();
   app.disable('x-powered-by');
@@ -37,17 +48,19 @@ export async function startApp(config: Config) {
   });
 
   const http = createServer(app);
-  const gateway = new Gateway(http, state, emergencyStop, drive);
+  const gateway = new Gateway(http, state, emergencyStop, drive, rosControl);
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
     http.listen(config.port, config.host, resolve);
   });
   robot.start();
+  rosControl.begin();
 
   return {
     port: (http.address() as AddressInfo).port,
     async close() {
       await gateway.close(); // Also closes the HTTP server
+      rosControl.close();
       drive.close();
       emergencyStop.close();
       robot.close();

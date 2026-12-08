@@ -28,6 +28,8 @@ export class SimulatedRobot
     driving: false,
     navigating: false,
     ros: true,
+    slowStart: false,
+    failStart: false,
     silent: false,
     ignoreStop: false,
     navigationSilent: false,

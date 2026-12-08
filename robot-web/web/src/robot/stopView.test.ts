@@ -13,6 +13,7 @@ const view = (
       time: 0,
       simulated: true,
       rosConnected,
+      ros: { status: null, log: [] }, // STOP must not depend on it
       stop,
       status: null,
       speed: null,

@@ -9,6 +9,7 @@ import {
 import { Server } from 'socket.io';
 import type { Drive } from '../robot/Drive.ts';
 import type { EmergencyStop } from '../robot/EmergencyStop.ts';
+import type { RosControl } from '../robot/RosControl.ts';
 import type { StateStore } from '../robot/StateStore.ts';
 
 const STATE_INTERVAL_MS = 100;
@@ -29,6 +30,7 @@ export class Gateway {
   readonly #io: Server<ClientToServerEvents, ServerToClientEvents>;
   readonly #emergencyStop: EmergencyStop;
   readonly #drive: Drive;
+  readonly #rosControl: RosControl;
   readonly #sendTimer: NodeJS.Timeout;
 
   constructor(
@@ -36,9 +38,11 @@ export class Gateway {
     state: StateStore,
     emergencyStop: EmergencyStop,
     drive: Drive,
+    rosControl: RosControl,
   ) {
     this.#emergencyStop = emergencyStop;
     this.#drive = drive;
+    this.#rosControl = rosControl;
     this.#io = new Server(http, {
       serveClient: false,
       // The defaults take 45 seconds to notice a lost connection,
@@ -97,6 +101,10 @@ export class Gateway {
         return this.#emergencyStop.stop();
       case 'resume':
         return this.#emergencyStop.resume();
+      case 'startRos':
+        return this.#rosControl.start();
+      case 'stopRos':
+        return this.#rosControl.stop();
       case 'drive':
         return this.#drive.drive(browser, command);
     }

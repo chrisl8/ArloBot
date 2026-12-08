@@ -29,6 +29,7 @@ describe('driveView', () => {
     time: 0,
     simulated: true,
     rosConnected: true,
+    ros: { status: 'running', log: [] },
     stop: { requested: false, confirmed: false },
     status: null,
     speed: null,

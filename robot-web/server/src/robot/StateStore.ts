@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { ArloStatus, RobotState, Speed } from '@robot-web/shared';
+import type { ArloStatus, RobotState, Ros, Speed } from '@robot-web/shared';
 import type { RobotAdapter } from './RobotAdapter.ts';
 
 /** Status and speed arrive about ten times a second. */
@@ -44,6 +44,7 @@ class FreshValue<T> {
 export class StateStore extends EventEmitter<{ change: [] }> {
   #rosConnected = false;
   #stopRequested = false;
+  #ros: Ros = { status: null, log: [] };
   readonly #simulated: boolean;
   readonly #changed = () => this.emit('change');
   readonly #status = new FreshValue<ArloStatus>(DATA_TIMEOUT_MS, this.#changed);
@@ -73,11 +74,17 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     this.#changed();
   }
 
+  setRos(ros: Ros): void {
+    this.#ros = ros;
+    this.#changed();
+  }
+
   get(): RobotState {
     return {
       time: performance.now(), // Unlike the date, this never jumps
       simulated: this.#simulated,
       rosConnected: this.#rosConnected,
+      ros: this.#ros,
       stop: {
         requested: this.#stopRequested,
         confirmed: this.#stopConfirmed.value,

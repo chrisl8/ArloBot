@@ -30,12 +30,36 @@ export const speedSchema = z.object({
 });
 export type Speed = z.infer<typeof speedSchema>;
 
+export const rosSchema = z.object({
+  status: z
+    .enum([
+      'stopped',
+      /** The service is running, but propeller_node isn't there yet. */
+      'starting',
+      'running',
+      /** The service is running, but propeller_node never came or has gone. */
+      'notResponding',
+      'stopping',
+      /** It ended with an error, and the log says why. */
+      'failed',
+      /** ROS is running, but not as the service, so it can't be stopped from here. */
+      'external',
+    ])
+    .nullable(),
+  /** The end of its log, only if it failed. */
+  log: z.array(z.string()),
+});
+export type Ros = z.infer<typeof rosSchema>;
+
 /** In all of this, null means "unknown": the robot is not reporting it right now. */
 export const robotStateSchema = z.object({
   /** When the server sent this, in ms by its own clock. Drive commands return it. */
   time: z.number(),
   simulated: z.boolean(),
+  /** propeller_node is there. STOP and driving depend on this, and never on `ros`. */
   rosConnected: z.boolean(),
+  /** The service that runs ROS. */
+  ros: rosSchema,
   stop: z.object({
     /** Somebody asked for a stop and has not asked to resume. */
     requested: z.boolean(),
@@ -71,6 +95,8 @@ export type DriveCommand = z.infer<typeof driveCommandSchema>;
 export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('stop') }),
   z.strictObject({ type: z.literal('resume') }),
+  z.strictObject({ type: z.literal('startRos') }),
+  z.strictObject({ type: z.literal('stopRos') }),
   driveCommandSchema,
 ]);
 export type Command = z.infer<typeof commandSchema>;
@@ -101,6 +127,10 @@ export const simulatorControlsSchema = z.strictObject({
   navigating: z.boolean(),
   /** ROS is running. */
   ros: z.boolean(),
+  /** Starting ROS takes a long time. */
+  slowStart: z.boolean(),
+  /** Starting ROS fails. */
+  failStart: z.boolean(),
   /** propeller_node has hung: no reports, and no answer to a stop. */
   silent: z.boolean(),
   /** The robot answers a stop, but does not stop. */
