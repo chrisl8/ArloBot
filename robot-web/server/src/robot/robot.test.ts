@@ -45,9 +45,9 @@ afterEach(() => {
 });
 
 describe('simulated robot', () => {
-  it('stops one second after drive commands dry up', async () => {
+  it('stops half a second after drive commands dry up', async () => {
     robot.drive(0.3, 0);
-    await wait(900);
+    await wait(400);
     expect(speed()).toBe(0.3);
     await wait(300);
     expect(speed()).toBe(0);

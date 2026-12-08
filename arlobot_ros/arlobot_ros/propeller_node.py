@@ -15,12 +15,14 @@
 # set by scripts/ros_prep.sh and passed in by launch/propeller_node_launch.py.
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 import tf2_ros
 from math import sin, cos
 import time
 import os
+import signal
 import subprocess
 
 from geometry_msgs.msg import Quaternion, TransformStamped
@@ -274,6 +276,8 @@ class PropellerComm(Node):
         """
         Broadcast all data from propeller monitored sensors on the appropriate topics.
         """
+        if not rclpy.ok():
+            return  # ROS is shutting down, and publishing would fail
 
         now = node.get_clock().now().to_msg()
 
@@ -758,6 +762,15 @@ class PropellerComm(Node):
         """
         node.get_logger().info("Stopping")
         self._SafeToOperate = False  # Prevent threads fighting
+        # Without this the wheels keep turning until the board's own timeout (ROS_TIMEOUT).
+        if self._serialAvailable:
+            if not self._send_stop():
+                # The signal may have interrupted a send, which leaves the port marked as busy.
+                self.serialInterface._serialWriteInProgress = False
+                self._send_stop()
+            if self._stopPending:
+                node.get_logger().error("Could not tell the Propeller board to stop")
+            time.sleep(0.2)  # Let the board read it before the port closes
         # Save last position in parameter server in case we come up again without restarting roscore!
         # TODO: This won't work as ROS is going down, instead update the local environment variables.
         # node.set_parameters(
@@ -1089,9 +1102,12 @@ def main(args=None):
 
         # TODO: it is possible to stop propeller node but not ROS, not sure how that affects odometry?
 
-        # TODO: A stop command is NOT sent upon shutdown (although propeller board stops runaway after its own timeout)
-
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass  # rclpy reports SIGINT as either one, and SIGTERM as the second
+    finally:
+        # ros2 launch can repeat the signal. That must not interrupt the stop.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         propellerComm.stop()
 
 

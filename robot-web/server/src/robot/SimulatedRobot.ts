@@ -7,7 +7,7 @@ const TICK_MS = 100;
 const STOP_REPORT_MS = 1000;
 const SERVICE_TIMEOUT_MS = 2000;
 /** The same as VELOCITY_COMMAND_TIMEOUT in propeller_node.py */
-const VELOCITY_COMMAND_TIMEOUT_MS = 1000;
+const VELOCITY_COMMAND_TIMEOUT_MS = 500;
 /** How long twist_mux prefers the web joystick over Nav2 after its last command. */
 const JOYSTICK_TIMEOUT_MS = 500;
 const DRIVE_SPEED = 0.3;
