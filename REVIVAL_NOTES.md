@@ -66,14 +66,6 @@ If something breaks, check here first to see whether one of these changes caused
   - STOP during a Nav2 goal cancelled the goal (last wheel movement 0.83s after STOP). A second goal sent while stopped didn't move the wheels, and Resume cancelled it without any movement.
   - Stopping Node while the robot was stopped (which also shuts ROS down) caused no movement with drive commands still arriving, and the robot was still stopped after Node and ROS were started again.
   - **Not tested on the robot yet:** STOP while driving with the Xbox controller.
-- **Nav2's costmaps were ignoring `nav2_params.yaml`** since Nav2 was composed into one process (`4deec72`). They ran on Nav2's defaults (robot radius 0.1 m instead of 0.22 m, no rolling local costmap), and no path could be planned. The costmaps are nodes created inside the planner and controller servers, and only see parameters given to the container process, so `robot_launch.py` now passes the file there too. Checked on twoflower: both costmaps report our values and Nav2 plans and drives. To check: `ros2 param get /global_costmap/global_costmap robot_radius` should say 0.22. The CPU figure measured for the composed Nav2 was taken with the wrong costmap settings, so it needs measuring again.
-- **rclnodejs trial on twoflower, 2026-12-07: it passed, so the new web server should use it instead of roslib over rosbridge.** The trial scripts were thrown away. rclnodejs 2.3.2, Node 26.13.1, arm64, Jazzy; the robot was kept stopped throughout.
-  - Installs with plain `npm install` in about 2 minutes, with ROS and the workspace sourced. It ships a prebuilt Jazzy arm64 binary and generates JavaScript for every sourced message package, including `arlobot_interfaces`. It must also be run with ROS sourced.
-  - Read `ArloStatus`; sent a `navigate_to_pose` goal, got feedback, cancelled it and got the cancelled result.
-  - One process kept running through a ROS stop and start. Topics and the action client reconnected by themselves.
-  - Cost with `/arlo_status`, `/map` and `/scan` subscribed (30 second samples, similar message counts): rclnodejs 7% of a core and 103 MB. roslib client 2% and 73 MB, plus rosbridge at 56% and 102 MB (8% before subscribing).
-  - For the new server: after ROS stops, the last values stay in memory and the action server is still reported as available for several seconds (10 to 15 in this run). Treat data as unknown once messages stop arriving, above all the STOP state. Nav2 feedback arrives at about 100 messages a second, so throttle it before sending it to browsers.
-  - `npm audit` reports a high severity fault in its `tar` dependency. npm also warns that its install scripts aren't in `allowScripts`; they ran anyway, but may need approving in a later npm.
   - The web page's Emergency STOP only wrote `~/.arlobot/status/STOP`, and nothing acted on it. `propeller_node` now has an `/emergency_stop` service (`std_srvs/SetBool`) that sends a zero move and blocks movement until released. It publishes its state on `/emergency_stop_active` every second, and starts stopped if the STOP file exists. Node calls the service and cancels Nav2 goals, both on stop and before release. The button only shows Resume once the robot confirms the stop (or ROS isn't running). This does not cover the firmware's own obstacle-escape movement; the physical MOTORS switch is still the real emergency stop.
   - `propeller_node` stops the robot if it is moving and no `cmd_vel` arrives for 1 second (the firmware's own timeout is 5 seconds by default). Keyboard teleop therefore stops about 1 second after the last keypress.
   - Removed the `arlobot_safety/safetyStatus` subscription, whose handler read a field that `ArloSafety` doesn't have.
@@ -84,6 +76,15 @@ If something breaks, check here first to see whether one of these changes caused
   - STOP plays a sound with `aplay`, which isn't installed on the Pi. The unhandled spawn error crashed Node in a loop, and each crash ran `ros_kill.sh`. `tts.js` now logs audio errors instead.
   - The web page's "Make Map" button ran `make-map.sh`, which launches a file that no longer exists, so the Save Map box never appeared. slam_toolbox already starts with ROS, so the button is gone and the box shows whenever no saved map is loaded. `make-map.sh` and Node's `makeMap` behavior are now unused.
   - Still broken: saving and going to waypoints, and loading maps, use ROS 1 commands.
+- **Nav2's costmaps were ignoring `nav2_params.yaml`** since Nav2 was composed into one process (`4deec72`). They ran on Nav2's defaults (robot radius 0.1 m instead of 0.22 m, no rolling local costmap), and no path could be planned. The costmaps are nodes created inside the planner and controller servers, and only see parameters given to the container process, so `robot_launch.py` now passes the file there too. Checked on twoflower: both costmaps report our values and Nav2 plans and drives. To check: `ros2 param get /global_costmap/global_costmap robot_radius` should say 0.22. The CPU figure measured for the composed Nav2 was taken with the wrong costmap settings, so it needs measuring again.
+- **rclnodejs trial on twoflower, 2026-12-07: it passed, so the new web server should use it instead of roslib over rosbridge.** The trial scripts were thrown away. rclnodejs 2.3.2, Node 26.13.1, arm64, Jazzy; the robot was kept stopped throughout.
+  - Installs with plain `npm install` in about 2 minutes, with ROS and the workspace sourced. It ships a prebuilt Jazzy arm64 binary and generates JavaScript for every sourced message package, including `arlobot_interfaces`. It must also be run with ROS sourced.
+  - Read `ArloStatus`; sent a `navigate_to_pose` goal, got feedback, cancelled it and got the cancelled result.
+  - One process kept running through a ROS stop and start. Topics and the action client reconnected by themselves.
+  - Cost with `/arlo_status`, `/map` and `/scan` subscribed (30 second samples, similar message counts): rclnodejs 7% of a core and 103 MB. roslib client 2% and 73 MB, plus rosbridge at 56% and 102 MB (8% before subscribing).
+  - For the new server: after ROS stops, the last values stay in memory and the action server is still reported as available for several seconds (10 to 15 in this run). Treat data as unknown once messages stop arriving, above all the STOP state. Nav2 feedback arrives at about 100 messages a second, so throttle it before sending it to browsers.
+  - `npm audit` reports a high severity fault in its `tar` dependency. npm also warns that its install scripts aren't in `allowScripts`; they ran anyway, but may need approving in a later npm.
+- **Web interface rebuild, step 1 (`robot-web/`).** A new TypeScript server and React app, with STOP, a status strip and Diagnostics, working only against a simulated robot. Nothing on the robot uses it, and `node/` and `website/` are unchanged. `robot-web/README.md` says how to run it. Next: the rclnodejs connection and the Drive screen. Then ROS as a systemd service, the Map, Tasks and Diagnostics screens, and removing the old server and site.
 
 ## Hardware notes
 
@@ -100,6 +101,7 @@ If something breaks, check here first to see whether one of these changes caused
 ## CI
 
 - `.github/workflows/setup-jazzy.yml` now also runs on pushes to `revival`, and passes `ARLOBOT_BRANCH` so the script installs the pushed branch's code instead of always cloning `jazzy`.
+- `.github/workflows/robot-web.yml` checks and tests `robot-web/` on pushes to `jazzy` and `revival` and on pull requests, when it changes.
 
 ## Known risks not addressed yet
 

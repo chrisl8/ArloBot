@@ -1,0 +1,97 @@
+import type { Server as HttpServer } from 'node:http';
+import {
+  commandSchema,
+  type ClientToServerEvents,
+  type Command,
+  type CommandReply,
+  type ServerToClientEvents,
+} from '@robot-web/shared';
+import { Server } from 'socket.io';
+import type { EmergencyStop } from '../robot/EmergencyStop.ts';
+import type { StateStore } from '../robot/StateStore.ts';
+
+const STATE_INTERVAL_MS = 100;
+
+/** Browsers may open a WebSocket to any site, so only accept our own page. */
+export function isSameOrigin(
+  origin: string | undefined,
+  host: string | undefined,
+): boolean {
+  if (origin === undefined) {
+    return true; // Not a browser
+  }
+  return URL.canParse(origin) && new URL(origin).host === host;
+}
+
+/** Connects browsers to the robot. */
+export class Gateway {
+  readonly #io: Server<ClientToServerEvents, ServerToClientEvents>;
+  readonly #state: StateStore;
+  readonly #emergencyStop: EmergencyStop;
+  #sendTimer: NodeJS.Timeout | undefined;
+
+  constructor(
+    http: HttpServer,
+    state: StateStore,
+    emergencyStop: EmergencyStop,
+  ) {
+    this.#state = state;
+    this.#emergencyStop = emergencyStop;
+    this.#io = new Server(http, {
+      serveClient: false,
+      // The defaults take 45 seconds to notice a lost connection,
+      // and the page must say promptly that STOP won't work.
+      pingInterval: 2000,
+      pingTimeout: 3000,
+      allowRequest: (request, callback) =>
+        callback(
+          null,
+          isSameOrigin(request.headers.origin, request.headers.host),
+        ),
+    });
+    this.#io.on('connection', (socket) => {
+      socket.emit('state', state.get());
+      socket.on('command', (command, reply) => {
+        void this.#handle(command).then((result) => {
+          // A client can leave this out, whatever the types say.
+          if (typeof reply === 'function') {
+            reply(result);
+          }
+        });
+      });
+    });
+    state.on('change', () => {
+      this.#sendTimer ??= setTimeout(() => {
+        this.#sendTimer = undefined;
+        this.#io.emit('state', this.#state.get());
+      }, STATE_INTERVAL_MS);
+    });
+  }
+
+  async close(): Promise<void> {
+    clearTimeout(this.#sendTimer);
+    await this.#io.close();
+  }
+
+  async #handle(raw: unknown): Promise<CommandReply> {
+    const command = commandSchema.safeParse(raw);
+    if (!command.success) {
+      return { ok: false, reason: 'The server does not know this command' };
+    }
+    try {
+      return await this.#run(command.data);
+    } catch (error) {
+      console.error(error);
+      return { ok: false, reason: 'The server had an internal error' };
+    }
+  }
+
+  #run(command: Command): Promise<CommandReply> {
+    switch (command.type) {
+      case 'stop':
+        return this.#emergencyStop.stop();
+      case 'resume':
+        return this.#emergencyStop.resume();
+    }
+  }
+}

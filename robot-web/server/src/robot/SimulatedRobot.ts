@@ -1,0 +1,156 @@
+import { EventEmitter } from 'node:events';
+import type { SimulatorControls } from '@robot-web/shared';
+import type { RobotAdapter, RobotEvents } from './RobotAdapter.ts';
+import type { StopFile } from './StopFile.ts';
+
+const TICK_MS = 100;
+const STOP_REPORT_MS = 1000;
+const SERVICE_TIMEOUT_MS = 2000;
+/** The same as VELOCITY_COMMAND_TIMEOUT in propeller_node.py */
+const VELOCITY_COMMAND_TIMEOUT_MS = 1000;
+const DRIVE_SPEED = 0.3;
+
+const noAnswer = () =>
+  new Promise<never>((_resolve, reject) => {
+    setTimeout(() => reject(new Error('no answer')), SERVICE_TIMEOUT_MS);
+  });
+
+/** Copies how propeller_node.py and Nav2 behave, including when they go wrong. */
+export class SimulatedRobot
+  extends EventEmitter<RobotEvents>
+  implements RobotAdapter
+{
+  readonly simulated = true;
+  readonly #stopFile: StopFile;
+  #controls: SimulatorControls = {
+    driving: false,
+    navigating: false,
+    ros: true,
+    silent: false,
+    ignoreStop: false,
+    navigationSilent: false,
+    batteryLow: false,
+  };
+  #timer: NodeJS.Timeout | undefined;
+  #latched = false;
+  #speed = { linear: 0, angular: 0 };
+  #lastCommandTime = 0;
+  #lastStopReport = 0;
+
+  constructor(stopFile: StopFile) {
+    super();
+    this.#stopFile = stopFile;
+  }
+
+  get controls(): SimulatorControls {
+    return { ...this.#controls };
+  }
+
+  start(): void {
+    this.#timer = setInterval(() => this.#tick(), TICK_MS);
+    this.#startRos();
+  }
+
+  close(): void {
+    clearInterval(this.#timer);
+    this.removeAllListeners();
+  }
+
+  control(changes: Partial<SimulatorControls>): void {
+    const rosWasRunning = this.#controls.ros;
+    this.#controls = { ...this.#controls, ...changes };
+    if (rosWasRunning && !this.#controls.ros) {
+      this.#halt();
+      this.#controls.navigating = false;
+      this.emit('connection', false);
+    } else if (!rosWasRunning && this.#controls.ros) {
+      this.#startRos();
+    }
+  }
+
+  /** What arrives on /cmd_vel */
+  drive(linear: number, angular: number): void {
+    if (!this.#controls.ros || this.#controls.silent || this.#latched) {
+      return;
+    }
+    this.#lastCommandTime = Date.now();
+    this.#speed = { linear, angular };
+  }
+
+  async setEmergencyStop(active: boolean): Promise<void> {
+    if (!this.#controls.ros) {
+      throw new Error('ROS is not running');
+    }
+    if (this.#controls.silent) {
+      return noAnswer();
+    }
+    if (!active || !this.#controls.ignoreStop) {
+      this.#latched = active;
+      this.#halt(); // Releasing also stops, so the robot waits for a new command.
+    }
+    this.#reportStop();
+  }
+
+  async cancelNavigation(): Promise<void> {
+    if (!this.#controls.ros) {
+      throw new Error('ROS is not running');
+    }
+    if (this.#controls.navigationSilent) {
+      return noAnswer();
+    }
+    this.#controls.navigating = false;
+  }
+
+  #startRos(): void {
+    // Like propeller_node, start stopped if a stop was saved.
+    this.#latched = this.#stopFile.exists();
+    this.#halt();
+    this.emit('connection', true);
+    this.#tick();
+    if (!this.#controls.silent) {
+      this.#reportStop();
+    }
+  }
+
+  #halt(): void {
+    this.#speed = { linear: 0, angular: 0 };
+  }
+
+  #reportStop(): void {
+    this.#lastStopReport = Date.now();
+    this.emit('stopActive', this.#latched);
+  }
+
+  #tick(): void {
+    const { ros, silent, driving, navigating, batteryLow } = this.#controls;
+    if (!ros || silent) {
+      return;
+    }
+    if (driving || navigating) {
+      this.drive(DRIVE_SPEED, 0);
+    }
+    if (Date.now() - this.#lastCommandTime > VELOCITY_COMMAND_TIMEOUT_MS) {
+      this.#halt();
+    }
+    this.emit('speed', { ...this.#speed });
+    this.emit('status', {
+      safe_to_proceed: true,
+      safe_to_recede: true,
+      escaping: false,
+      abd_speed_limit: 100,
+      abd_reverse_speed_limit: 100,
+      heading: 0,
+      gyro_heading: 0,
+      min_distance_sensor: 80,
+      left_motor_power: true,
+      right_motor_power: true,
+      robot_battery_level: batteryLow ? 11.2 : 13.2,
+      robot_battery_low: batteryLow,
+      cliff: false,
+      floor_obstacle: false,
+    });
+    if (Date.now() - this.#lastStopReport >= STOP_REPORT_MS) {
+      this.#reportStop();
+    }
+  }
+}

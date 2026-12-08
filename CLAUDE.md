@@ -38,7 +38,7 @@ Run the whole robot service: `startRobot.sh` (pm2 app "Robot" → `node/index.js
 
 ## Architecture
 
-Three cooperating layers, plus firmware:
+Three cooperating layers, plus firmware, and a replacement web interface in progress:
 
 1. **Propeller Activity Board firmware** (`PropellerCodeForArloBot/`, C, has `COLCON_IGNORE`). It drives the motors, reads the PING/IR sensors, and enforces safety (e.g. it won't move while `pluggedIn`). Per-robot `#define`s live in `~/.arlobot/per_robot_settings_for_propeller_c_code.h` (template in `dotfiles/`). `2ndBoardCode` is for an optional QuickStart sensor board.
 
@@ -54,5 +54,7 @@ Three cooperating layers, plus firmware:
    - ROS is started, stopped and driven by running the shell scripts in `scripts/` through `LaunchScript.js`, so the web UI buttons and the CLI scripts share one code path. `rosInterface.js` talks to ROS through roslib over rosbridge (`ws://localhost:9090`) to watch topics and params.
 
 4. **Website** (`website/`): a React UI that receives `webModel` over socket.io from the Node server and also connects directly to rosbridge on port 9090 (`src/utils/RosService.jsx`).
+
+5. **`robot-web/`**: the replacement for `node/` and `website/`, in progress. It is a separate npm workspace (TypeScript, with a committed lockfile, so use `npm ci`) and **only works with a simulated robot so far**; the robot still runs `node/` and `website/`. Run `npm run check`, `npm test` and `npm run e2e` there before committing. Read `robot-web/README.md` first, especially "Rules to keep".
 
 `cypress-tests/` holds old E2E tests for the web UI (no npm test script). They are known to need updating.
