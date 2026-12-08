@@ -14,8 +14,9 @@ import { create } from 'zustand';
 const REPLY_TIMEOUT_MS = 6000;
 const DRIVE_REPLY_TIMEOUT_MS = 1000;
 
-/** Driving is separate, so that it can't hide what happened to a STOP. */
-type ButtonCommand = Exclude<Command, { type: 'drive' }>;
+/** The others are separate, so that they can't hide what happened to a STOP. */
+type ButtonCommand = Extract<Command, { type: 'stop' | 'resume' }>;
+type RosCommand = Extract<Command, { type: 'startRos' | 'stopRos' }>;
 
 interface RobotStore {
   connected: boolean;
@@ -30,6 +31,9 @@ interface RobotStore {
   } | null;
   /** Why the server refused the last joystick command. */
   driveProblem: string | null;
+  rosPending: boolean;
+  /** What went wrong with starting or stopping ROS. */
+  rosProblem: string | null;
 }
 
 export const useRobot = create<RobotStore>(() => ({
@@ -38,6 +42,8 @@ export const useRobot = create<RobotStore>(() => ({
   pending: null,
   problem: null,
   driveProblem: null,
+  rosPending: false,
+  rosProblem: null,
 }));
 
 const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
@@ -70,6 +76,19 @@ socket.on('state', (raw) => {
   }));
 });
 
+async function request(command: ButtonCommand | RosCommand) {
+  try {
+    return commandReplySchema.parse(
+      await socket.timeout(REPLY_TIMEOUT_MS).emitWithAck('command', command),
+    );
+  } catch {
+    return {
+      ok: false,
+      reason: 'No reply from the server',
+    } satisfies CommandReply;
+  }
+}
+
 let lastCommand = 0;
 
 export async function sendCommand(command: ButtonCommand): Promise<void> {
@@ -81,14 +100,7 @@ export async function sendCommand(command: ButtonCommand): Promise<void> {
   const thisCommand = lastCommand;
   useRobot.setState({ pending: command.type, problem: null });
 
-  let reply: CommandReply;
-  try {
-    reply = commandReplySchema.parse(
-      await socket.timeout(REPLY_TIMEOUT_MS).emitWithAck('command', command),
-    );
-  } catch {
-    reply = { ok: false, reason: 'No reply from the server' };
-  }
+  const reply = await request(command);
   if (thisCommand !== lastCommand) {
     return; // A newer command has replaced this one.
   }
@@ -96,6 +108,19 @@ export async function sendCommand(command: ButtonCommand): Promise<void> {
   useRobot.setState({
     pending: null,
     problem: text ? { command: command.type, text, warning: reply.ok } : null,
+  });
+}
+
+/** The reply only says that it was accepted. The state shows how it is going. */
+export async function sendRosCommand(type: RosCommand['type']): Promise<void> {
+  if (!socket.connected || useRobot.getState().rosPending) {
+    return;
+  }
+  useRobot.setState({ rosPending: true, rosProblem: null });
+  const reply = await request({ type });
+  useRobot.setState({
+    rosPending: false,
+    rosProblem: (reply.ok ? reply.warning : reply.reason) ?? null,
   });
 }
 

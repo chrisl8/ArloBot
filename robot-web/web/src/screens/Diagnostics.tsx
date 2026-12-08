@@ -2,6 +2,7 @@ import type { ArloStatus } from '@robot-web/shared';
 import { cn } from 'cn';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRobot } from '@/robot/useRobot';
+import { RosCard } from './RosCard';
 import { SimulatorPanel } from './SimulatorPanel';
 
 interface Reading {
@@ -112,6 +113,7 @@ export function Diagnostics() {
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <h1 className="text-xl font-semibold">Diagnostics</h1>
       <div className="grid items-start gap-4 lg:grid-cols-2">
+        <RosCard />
         <Readings
           title="Movement"
           readings={

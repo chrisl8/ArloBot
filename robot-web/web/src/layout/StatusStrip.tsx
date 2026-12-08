@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { BatteryLow, BatteryMedium } from 'lucide-react';
 import { cn } from 'cn';
+import { rosView, type Tone } from '@/robot/rosView';
 import { useRobot } from '@/robot/useRobot';
-
-type Tone = 'ok' | 'warning' | 'danger' | 'unknown';
 
 const dotColors: Record<Tone, string> = {
   ok: 'bg-ok',
@@ -24,6 +23,7 @@ function Item({ tone, children }: { tone: Tone; children: ReactNode }) {
 export function StatusStrip() {
   const { connected, state } = useRobot();
   const status = state?.status;
+  const ros = state && rosView(state);
   const stopped = state?.stop.confirmed;
   const BatteryIcon = status?.robot_battery_low ? BatteryLow : BatteryMedium;
 
@@ -34,10 +34,8 @@ export function StatusStrip() {
     >
       {!connected ? (
         <Item tone="danger">Not connected</Item>
-      ) : state?.rosConnected ? (
-        <Item tone="ok">ROS running</Item>
       ) : (
-        <Item tone="unknown">{state ? 'ROS not running' : 'Connecting'}</Item>
+        <Item tone={ros?.tone ?? 'unknown'}>{ros?.label ?? 'Connecting'}</Item>
       )}
       <Item
         tone={

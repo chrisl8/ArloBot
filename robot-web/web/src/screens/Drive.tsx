@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { driveView } from '@/robot/driveView';
 import { useRobot } from '@/robot/useRobot';
 import { Joystick } from './Joystick';
+import { StartRos } from './RosCard';
 
 export function Drive() {
   const { connected, state, driveProblem } = useRobot();
@@ -18,17 +19,20 @@ export function Drive() {
     <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-between gap-4">
       <h1 className="sr-only">Drive</h1>
       <div className="flex w-full items-start justify-between gap-4">
-        <ul
-          aria-label="Why the robot may not move"
-          className="min-h-12 text-sm"
-        >
-          {messages.map((message) => (
-            <li key={message} className="flex items-center gap-2 text-warning">
-              <TriangleAlert className="size-4 shrink-0" />
-              {message}
-            </li>
-          ))}
-        </ul>
+        <div className="flex min-h-12 flex-col items-start gap-2 text-sm">
+          <ul aria-label="Why the robot may not move">
+            {messages.map((message) => (
+              <li
+                key={message}
+                className="flex items-center gap-2 text-warning"
+              >
+                <TriangleAlert className="size-4 shrink-0" />
+                {message}
+              </li>
+            ))}
+          </ul>
+          <StartRos />
+        </div>
         <p
           aria-label="Speed"
           className="text-2xl font-semibold whitespace-nowrap tabular-nums"

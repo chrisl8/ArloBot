@@ -1,4 +1,5 @@
 import type { RobotState } from '@robot-web/shared';
+import { rosView } from './rosView.ts';
 
 export interface DriveView {
   /** The server has the same rule, and has the last word. */
@@ -16,7 +17,7 @@ export function driveView(
   if (!connected) return no('No connection to the robot');
   if (!state) return no('Waiting for the robot');
   const { rosConnected, stop, status } = state;
-  if (!rosConnected) return no('ROS is not running');
+  if (!rosConnected) return no(rosView(state).text);
   if (stop.requested || stop.confirmed === true) {
     return no('Press Resume to drive');
   }
