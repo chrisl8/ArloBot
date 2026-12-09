@@ -2,6 +2,7 @@ import {
   isNavigating,
   isReplacingMap,
   type GridMap,
+  type MapWaypoints,
   type NavigationState,
   type RobotState,
 } from '@robot-web/shared';
@@ -41,6 +42,18 @@ export function mapView(
     messages,
   };
 }
+
+/** The waypoints, if they belong to the map that the robot has now. */
+export const currentWaypoints = (
+  state: RobotState | null,
+  waypoints: MapWaypoints | null,
+): MapWaypoints | null =>
+  state &&
+  waypoints &&
+  !isReplacingMap(state.map) &&
+  state.map.loaded?.name === waypoints.map
+    ? waypoints
+    : null;
 
 const taskTexts = {
   saving: 'Saving the map',

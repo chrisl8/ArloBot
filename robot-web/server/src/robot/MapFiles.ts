@@ -92,8 +92,14 @@ export class MapFiles {
     if (!statSync(file, { throwIfNoEntry: false })) {
       return home;
     }
-    const content: unknown = JSON.parse(readFileSync(file, 'utf8'));
-    return { ...home, ...waypointsSchema.parse(content) };
+    try {
+      const content: unknown = JSON.parse(readFileSync(file, 'utf8'));
+      return { ...home, ...waypointsSchema.parse(content) };
+    } catch (error) {
+      throw new Error(`The waypoints of ${name} can't be read`, {
+        cause: error,
+      });
+    }
   }
 
   writeWaypoints(name: string, waypoints: Waypoints): void {

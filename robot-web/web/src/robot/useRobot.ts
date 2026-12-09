@@ -28,7 +28,9 @@ export type MapCommand = Extract<
       | 'setPosition'
       | 'continueMapping'
       | 'newMap'
-      | 'deleteMap';
+      | 'deleteMap'
+      | 'saveWaypoint'
+      | 'deleteWaypoint';
   }
 >;
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { isNavigating, isReplacingMap, type Pose } from '@robot-web/shared';
 import { TriangleAlert } from 'lucide-react';
 import type { Point } from '@/robot/mapGeometry';
-import { mapView } from '@/robot/mapView';
+import { currentWaypoints, mapView } from '@/robot/mapView';
 import { useMap, useWatchMap } from '@/robot/useMap';
 import { useRobot } from '@/robot/useRobot';
 import { MapCanvas } from './MapCanvas';
@@ -20,6 +20,10 @@ export function Map() {
   const [marker, setMarker] = useState<Pose | null>(null);
   /** Where the user says that the robot is, while they are still moving it. */
   const [chosenPlace, setPlace] = useState<Pose | null>(null);
+  const waypoints = currentWaypoints(
+    state,
+    useMap((data) => data.waypoints),
+  );
   const { canGo, messages } = mapView(connected, state, map);
   const position = state?.position ?? null;
   const going = isNavigating(state?.navigation ?? null);
@@ -50,6 +54,7 @@ export function Map() {
         path={going ? path : null}
         position={place ? null : position}
         goal={going ? (state?.navigation?.goal ?? null) : null}
+        waypoints={waypoints?.places ?? []}
         marker={place ?? (going ? null : marker)}
         onTap={(point) =>
           place ? setPlace({ ...place, ...point }) : chooseGoal(point)
@@ -76,13 +81,19 @@ export function Map() {
       </div>
       <StartRos />
       {place ? (
-        <PlacingPanel place={place} close={() => setPlace(null)} />
+        <PlacingPanel
+          place={place}
+          setPlace={setPlace}
+          waypoints={waypoints}
+          close={() => setPlace(null)}
+        />
       ) : (
         <>
           <NavigationPanel
             canGo={canGo}
             marker={marker}
-            clearMarker={() => setMarker(null)}
+            setMarker={setMarker}
+            waypoints={waypoints}
           />
           <MapsPanel
             startPlacing={() => {

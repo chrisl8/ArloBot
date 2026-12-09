@@ -1,60 +1,14 @@
 import { useState } from 'react';
-import { nameSchema, type MapStatus } from '@robot-web/shared';
-import { FilePlus, MapPinned, Pencil, Save, Trash2 } from 'lucide-react';
+import type { MapStatus } from '@robot-web/shared';
+import { FilePlus, MapPinned, Pencil, Trash2 } from 'lucide-react';
 import { ConfirmButton } from '@/components/ConfirmButton';
+import { SaveAs } from '@/components/SaveAs';
 import { Button } from '@/components/ui/button';
 import { mapStatusText } from '@/robot/mapView';
 import { sendMapCommand, useMap } from '@/robot/useMap';
 import { useRobot, type MapCommand } from '@/robot/useRobot';
 
 const LOSE_CHANGES = 'What is not saved of the current map will be lost.';
-
-function SaveMap({
-  current,
-  disabled,
-}: {
-  current: string | null;
-  disabled: boolean;
-}) {
-  const maps = useMap((map) => map.maps);
-  const [name, setName] = useState(current ?? '');
-  const valid = nameSchema.safeParse(name).success;
-  const exists = maps?.some((map) => map.name === name) ?? false;
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <input
-        aria-label="Name of the map"
-        placeholder="Name of the map"
-        autoCapitalize="none"
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={50}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        className="h-12 min-w-0 grow rounded-md border bg-transparent px-3 text-base"
-      />
-      <ConfirmButton
-        // Another name is another question.
-        key={name}
-        about="replacing the map"
-        question={exists ? `This replaces the saved map ${name}.` : null}
-        confirm="Yes, replace it"
-        disabled={disabled || !valid}
-        onConfirm={() =>
-          void sendMapCommand({ type: 'saveMap', name, replace: exists })
-        }
-      >
-        <Save /> Save
-      </ConfirmButton>
-      {name !== '' && !valid && (
-        <p className="basis-full text-warning">
-          Only use letters, numbers, - and _, and don&apos;t begin with -
-        </p>
-      )}
-    </div>
-  );
-}
 
 function Maps({
   loaded,
@@ -77,7 +31,18 @@ function Maps({
   return (
     <div className="flex flex-col gap-4">
       {loaded?.mode === 'mapping' && (
-        <SaveMap key={loaded.name} current={loaded.name} disabled={disabled} />
+        <SaveAs
+          key={loaded.name}
+          what="map"
+          initial={loaded.name ?? ''}
+          taken={maps?.map(({ name }) => name) ?? []}
+          disabled={disabled}
+          onSave={(name, replace) =>
+            void sendMapCommand({ type: 'saveMap', name, replace })
+          }
+        >
+          Save
+        </SaveAs>
       )}
       <div className="flex flex-wrap gap-2">
         {loaded?.mode === 'using' && loaded.name !== null && (

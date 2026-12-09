@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import {
   gridMapSchema,
   lidarScanSchema,
+  mapWaypointsSchema,
   pathSchema,
   savedMapSchema,
   type GridMap,
   type LidarScan,
+  type MapWaypoints,
   type Path,
   type SavedMap,
 } from '@robot-web/shared';
@@ -22,6 +24,8 @@ interface MapData {
 interface MapStore extends MapData {
   /** The saved maps. Null until the server sends them. */
   maps: SavedMap[] | null;
+  /** Use `currentWaypoints`, because these can be of the previous map for a moment. */
+  waypoints: MapWaypoints | null;
   pending: boolean;
   /** What went wrong with the last command. */
   problem: string | null;
@@ -32,6 +36,7 @@ const nothing: MapData = { map: null, scan: null, path: null };
 export const useMap = create<MapStore>(() => ({
   ...nothing,
   maps: null,
+  waypoints: null,
   pending: false,
   problem: null,
 }));
@@ -50,7 +55,14 @@ socket.on('maps', (raw) => {
     maps: savedMapSchema.array().nullable().catch(null).parse(raw),
   });
 });
-socket.on('disconnect', () => useMap.setState({ ...nothing, maps: null }));
+socket.on('waypoints', (raw) => {
+  useMap.setState({
+    waypoints: mapWaypointsSchema.nullable().catch(null).parse(raw),
+  });
+});
+socket.on('disconnect', () =>
+  useMap.setState({ ...nothing, maps: null, waypoints: null }),
+);
 
 /** Use this on a screen that shows the map. The server only sends it to those. */
 export function useWatchMap(): void {

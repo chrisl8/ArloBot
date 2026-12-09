@@ -19,6 +19,7 @@ import { SimulatedRosService } from './robot/SimulatedRosService.ts';
 import { StateStore } from './robot/StateStore.ts';
 import { StopFile } from './robot/StopFile.ts';
 import { SystemdRosService } from './robot/SystemdRosService.ts';
+import { WaypointControl } from './robot/WaypointControl.ts';
 
 const webFolder = join(import.meta.dirname, '../../web/dist');
 
@@ -33,10 +34,12 @@ export async function startApp(config: Config) {
   const emergencyStop = new EmergencyStop(robot, state, stopFile);
   const navigation = new Navigation(robot, state, () => drive.active);
   const drive: Drive = new Drive(robot, state, navigation);
+  const mapFiles = new MapFiles(config.mapFolder, config.waypointFolder);
+  const waypointControl = new WaypointControl(state, mapFiles);
   const mapControl = new MapControl(
     robot,
     state,
-    new MapFiles(config.mapFolder, config.waypointFolder),
+    mapFiles,
     mapFeed,
     navigation,
     drive,
@@ -70,6 +73,7 @@ export async function startApp(config: Config) {
     drive,
     navigation,
     mapControl,
+    waypointControl,
     rosControl,
   );
   await new Promise<void>((resolve, reject) => {
@@ -85,6 +89,7 @@ export async function startApp(config: Config) {
       await gateway.close(); // Also closes the HTTP server
       rosControl.close();
       mapControl.close();
+      waypointControl.close();
       drive.close();
       await navigation.close();
       emergencyStop.close();

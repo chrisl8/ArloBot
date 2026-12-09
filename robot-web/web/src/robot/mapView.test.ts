@@ -1,6 +1,11 @@
 import type { GridMap, MapStatus, RobotState } from '@robot-web/shared';
 import { expect, it } from 'vitest';
-import { mapStatusText, mapView, navigationText } from './mapView';
+import {
+  currentWaypoints,
+  mapStatusText,
+  mapView,
+  navigationText,
+} from './mapView';
 
 const state: RobotState = {
   time: 0,
@@ -64,6 +69,24 @@ it('says which map this is, and whether it is saved', () => {
   expect(text({ name: null, mode: 'using' })).toContain('Unknown map');
   expect(text(null)).toContain('not answering');
   expect(text(null, { rosConnected: false })).toContain('without ROS');
+});
+
+it('never shows the waypoints of another map', () => {
+  const waypoints = { map: 'house', places: [] };
+  const during = (name: string | null, task: MapStatus['task'] = null) =>
+    currentWaypoints(
+      {
+        ...state,
+        map: { loaded: { name, mode: 'using' }, task, result: null },
+      },
+      waypoints,
+    );
+  expect(during('house')).toBe(waypoints);
+  expect(during('house', 'saving')).toBe(waypoints);
+  expect(during('house', 'loading')).toBeNull();
+  expect(during('garage')).toBeNull();
+  expect(during(null)).toBeNull();
+  expect(currentWaypoints(null, waypoints)).toBeNull();
 });
 
 it('only blames ROS when it is not running', () => {

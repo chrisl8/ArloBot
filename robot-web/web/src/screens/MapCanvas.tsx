@@ -4,6 +4,7 @@ import {
   UNKNOWN_CELL,
   type GridMap,
   type LidarScan,
+  type MapWaypoints,
   type Path,
   type Pose,
 } from '@robot-web/shared';
@@ -60,6 +61,7 @@ interface Drawing {
   scan: LidarScan | null;
   path: Path | null;
   position: Pose | null;
+  waypoints: NonNullable<MapWaypoints['places']>;
   /** Where the robot is going. */
   goal: Pose | null;
   /** The chosen place, which can be dragged and turned. */
@@ -97,7 +99,7 @@ function draw(
   size: Size,
   view: View,
   cells: HTMLCanvasElement | null,
-  { map, scan, path, position, goal, marker }: Drawing,
+  { map, scan, path, position, waypoints, goal, marker }: Drawing,
 ): void {
   const context = canvas.getContext('2d');
   if (!context) {
@@ -138,6 +140,22 @@ function draw(
       );
       context.fillRect(point.x - 1, point.y - 1, 2, 2);
     }
+  }
+
+  context.font = `13px ${style.fontFamily}`;
+  context.textBaseline = 'middle';
+  context.lineWidth = 4;
+  context.lineJoin = 'round';
+  for (const { name, position: there } of waypoints) {
+    const { x, y } = toCanvas(view, size, there);
+    context.strokeStyle = color('--card'); // Readable on walls too
+    context.fillStyle = color('--foreground');
+    context.beginPath();
+    context.arc(x, y, 5, 0, 2 * Math.PI);
+    context.stroke();
+    context.fill();
+    context.strokeText(name, x + 12, y - 14);
+    context.fillText(name, x + 12, y - 14);
   }
 
   if (path) {

@@ -14,6 +14,7 @@ import type { MapFeed } from '../robot/MapFeed.ts';
 import type { Navigation } from '../robot/Navigation.ts';
 import type { RosControl } from '../robot/RosControl.ts';
 import type { StateStore } from '../robot/StateStore.ts';
+import type { WaypointControl } from '../robot/WaypointControl.ts';
 
 const STATE_INTERVAL_MS = 100;
 /** The browsers that show the map. */
@@ -37,6 +38,7 @@ export class Gateway {
   readonly #drive: Drive;
   readonly #navigation: Navigation;
   readonly #mapControl: MapControl;
+  readonly #waypointControl: WaypointControl;
   readonly #rosControl: RosControl;
   readonly #sendTimer: NodeJS.Timeout;
 
@@ -48,12 +50,14 @@ export class Gateway {
     drive: Drive,
     navigation: Navigation,
     mapControl: MapControl,
+    waypointControl: WaypointControl,
     rosControl: RosControl,
   ) {
     this.#emergencyStop = emergencyStop;
     this.#drive = drive;
     this.#navigation = navigation;
     this.#mapControl = mapControl;
+    this.#waypointControl = waypointControl;
     this.#rosControl = rosControl;
     this.#io = new Server(http, {
       serveClient: false,
@@ -70,6 +74,7 @@ export class Gateway {
     this.#io.on('connection', (socket) => {
       socket.emit('state', state.get());
       socket.emit('maps', mapControl.maps);
+      socket.emit('waypoints', waypointControl.waypoints);
       socket.on('command', (command, reply) => {
         void this.#handle(socket.id, command).then((result) => {
           // A client can leave this out, whatever the types say.
@@ -95,6 +100,9 @@ export class Gateway {
       });
     });
     mapControl.on('maps', (maps) => this.#io.emit('maps', maps));
+    waypointControl.on('waypoints', (waypoints) =>
+      this.#io.emit('waypoints', waypoints),
+    );
     mapFeed.on('path', (path) => this.#io.to(MAP_ROOM).emit('path', path));
     mapFeed.on('map', (map) => this.#io.to(MAP_ROOM).emit('map', map));
     mapFeed.on('scan', (scan) => {
@@ -158,6 +166,15 @@ export class Gateway {
         return this.#mapControl.newMap();
       case 'deleteMap':
         return this.#mapControl.delete(command.name);
+      case 'saveWaypoint':
+        return this.#waypointControl.save(
+          command.map,
+          command.name,
+          command.position,
+          command.replace,
+        );
+      case 'deleteWaypoint':
+        return this.#waypointControl.delete(command.map, command.name);
     }
   }
 }

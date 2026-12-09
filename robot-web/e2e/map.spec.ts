@@ -301,3 +301,53 @@ test('continues a loaded map, and forgets the marker of the old one', async ({
   await expect(button(page, 'Go')).toBeHidden();
   await expect(button(page, 'Wrong place?')).toBeHidden();
 });
+
+test('saves a waypoint and goes there', async ({ page }, testInfo) => {
+  await button(page, 'Waypoints').click();
+  await expect(page.getByText('belong to a saved map')).toBeVisible();
+  await saveMap(page, 'house');
+  await button(page, 'Maps').click();
+  await button(page, 'Centre on the robot').click();
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error('It is not visible');
+  await canvas(page).click({
+    position: { x: box.width / 2 + 90, y: box.height / 2 },
+  });
+  await page.getByLabel('Name of the waypoint').fill('Kitchen');
+  await button(page, 'Save the marker').click();
+  await expect(button(page, 'Kitchen')).toBeVisible();
+  await expect(button(page, 'Delete Home')).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('waypoints.png') });
+
+  await button(page, 'Clear').click();
+  await button(page, 'Kitchen').click();
+  await expect(position(page)).toHaveText(/^0\.0/); // Not before Go
+  await button(page, 'Go').click();
+  await expect(page.getByText('The robot has arrived')).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(position(page)).toHaveText(/^1\.\d/);
+
+  // Home can be moved to where the robot is, after a question.
+  await button(page, 'Waypoints').click();
+  await page.getByLabel('Name of the waypoint').fill('Home');
+  await button(page, 'Save where the robot is').click();
+  await button(page, 'Yes, replace it').click();
+  await button(page, 'Delete Kitchen').click();
+  await button(page, 'Yes, delete it').click();
+  await expect(button(page, 'Kitchen')).toBeHidden();
+  await button(page, 'Home').click();
+  await expect(button(page, 'Go')).toBeEnabled();
+});
+
+test('a waypoint can say where the robot is', async ({ page }, testInfo) => {
+  await saveMap(page, 'house');
+  await button(page, 'Load house').click();
+  await button(page, 'Yes, load it').click();
+  await button(page, 'Wrong place?').click();
+  await button(page, 'Home').click();
+  await page.screenshot({ path: testInfo.outputPath('at-waypoint.png') });
+  await button(page, 'The robot is here').click();
+  await expect(page.getByText(/^Check that the lidar points/)).toBeVisible();
+  await expect(position(page)).toHaveText(/^-?0\.0, -?0\.0 m/);
+});

@@ -131,6 +131,16 @@ export const nameSchema = z
 export const savedMapSchema = z.object({ name: nameSchema });
 export type SavedMap = z.infer<typeof savedMapSchema>;
 
+/** The waypoints of one saved map. */
+export const mapWaypointsSchema = z.object({
+  map: nameSchema,
+  /** Null if they can't be read. */
+  places: z
+    .array(z.object({ name: nameSchema, position: poseSchema }))
+    .nullable(),
+});
+export type MapWaypoints = z.infer<typeof mapWaypointsSchema>;
+
 export const mapTaskSchema = z.enum([
   'saving',
   'loading',
@@ -236,6 +246,20 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('continueMapping') }),
   z.strictObject({ type: z.literal('newMap') }),
   z.strictObject({ type: z.literal('deleteMap'), name: nameSchema }),
+  z.strictObject({
+    type: z.literal('saveWaypoint'),
+    /** The map that the browser shows. */
+    map: nameSchema,
+    name: nameSchema,
+    position: poseSchema,
+    /** The user agreed to lose the waypoint that has this name. */
+    replace: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal('deleteWaypoint'),
+    map: nameSchema,
+    name: nameSchema,
+  }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 
@@ -254,6 +278,8 @@ export interface ServerToClientEvents {
   state: (state: unknown) => void;
   /** The saved maps, on connecting and when they change. */
   maps: (maps: unknown) => void;
+  /** Those of the current map, on connecting and when they change. Null if it isn't saved. */
+  waypoints: (waypoints: unknown) => void;
   /** The rest is only sent to browsers that show the map. Null means unknown. */
   map: (map: unknown) => void;
   scan: (scan: unknown) => void;
