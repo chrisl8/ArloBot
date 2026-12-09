@@ -1,13 +1,16 @@
 import { EventEmitter } from 'node:events';
+import { readFileSync, writeFileSync } from 'node:fs';
 import {
   compose,
   inverse,
   normalizeAngle,
+  poseSchema,
   type Pose,
   type Speed,
   type SimulatorControls,
 } from '@robot-web/shared';
 import type {
+  LoadedMap,
   NavigationProgress,
   NavigationResult,
   RobotAdapter,
@@ -33,6 +36,11 @@ const PATH_REPORT_MS = 1000;
 const GOAL_TOLERANCE = 0.1;
 /** The robot steers for the point of the path that is this far ahead. */
 const LOOKAHEAD = 0.3;
+
+/** slam_toolbox corrects a position that is wrong by less than this, in metres and radians. */
+const MAX_CORRECTION = 0.25;
+const MAX_TURN_CORRECTION = 0.35;
+const SLAM_ANSWER_MS = 300;
 
 /** A goal that was set on the page, with places in the house. */
 interface Trip {
@@ -69,6 +77,8 @@ export class SimulatedRobot
     batteryLow: false,
     obstacle: false,
     lidarSilent: false,
+    failSave: false,
+    failLoad: false,
   };
   #timer: NodeJS.Timeout | undefined;
   #latched = false;
@@ -83,9 +93,18 @@ export class SimulatedRobot
   #watchingMap = false;
   /** Where the robot really is in the house. */
   #place: Pose = { x: 0, y: 0, heading: 0 };
-  /** Where the map begins in the house, which is where the robot was when ROS started. */
+  /** Where the robot was when ROS started, which is where its odometry begins. */
+  #odometryPlace: Pose = this.#place;
+  /** Where the robot believes that zero on the map is in the house. */
   #mapPlace: Pose = this.#place;
+  #loadedMap: LoadedMap = {
+    name: null,
+    mode: 'mapping',
+    start: { x: 0, y: 0, heading: 0 },
+  };
   #map = new SimulatedMap();
+  /** False while the map is only used. */
+  #mapping = true;
 
   constructor(stopFile: StopFile) {
     super();
@@ -186,14 +205,87 @@ export class SimulatedRobot
     });
   }
 
+  getLoadedMap(): Promise<LoadedMap> {
+    return this.#controls.ros
+      ? Promise.resolve(this.#loadedMap)
+      : Promise.reject(new Error('ROS is not running'));
+  }
+
+  setLoadedMap(map: LoadedMap): Promise<void> {
+    if (!this.#controls.ros) {
+      return Promise.reject(new Error('ROS is not running'));
+    }
+    this.#loadedMap = map;
+    return Promise.resolve();
+  }
+
+  async saveMap(file: string): Promise<void> {
+    await this.#slamAnswer();
+    // The real one also only pretends to save while it doesn't change the map.
+    if (!this.#controls.failSave && this.#mapping) {
+      writeFileSync(`${file}.data`, this.#map.cells);
+      writeFileSync(`${file}.posegraph`, JSON.stringify(this.#mapPlace));
+    }
+  }
+
+  async loadMap(
+    file: string,
+    mode: LoadedMap['mode'],
+    position: Pose,
+  ): Promise<void> {
+    await this.#slamAnswer();
+    this.#mapping = mode === 'mapping';
+    if (this.#controls.failLoad) {
+      return;
+    }
+    const mapPlace = poseSchema.parse(
+      JSON.parse(readFileSync(`${file}.posegraph`, 'utf8')),
+    );
+    this.#map = new SimulatedMap(readFileSync(`${file}.data`));
+    const truth = compose(inverse(mapPlace), this.#place);
+    const corrected =
+      distanceBetween(truth, position) < MAX_CORRECTION &&
+      Math.abs(normalizeAngle(truth.heading - position.heading)) <
+        MAX_TURN_CORRECTION;
+    this.#mapPlace = corrected
+      ? mapPlace
+      : compose(this.#place, inverse(position));
+    this.#lastMapReport = 0;
+  }
+
+  async newMap(): Promise<void> {
+    await this.#slamAnswer();
+    this.#beginMap();
+  }
+
   watchMap(watching: boolean): void {
     this.#watchingMap = watching;
     this.#lastMapReport = 0;
   }
 
-  #startRos(): void {
-    this.#mapPlace = this.#place;
+  async #slamAnswer(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, SLAM_ANSWER_MS));
+    if (!this.#controls.ros) {
+      throw new Error('ROS is not running');
+    }
+  }
+
+  /** Like slam_toolbox, use the odometry as the first position. */
+  #beginMap(): void {
+    this.#mapPlace = this.#odometryPlace;
     this.#map = new SimulatedMap();
+    this.#mapping = true;
+    this.#lastMapReport = 0;
+  }
+
+  #startRos(): void {
+    this.#odometryPlace = this.#place;
+    this.#loadedMap = {
+      name: null,
+      mode: 'mapping',
+      start: { x: 0, y: 0, heading: 0 },
+    };
+    this.#beginMap();
     // Like propeller_node, start stopped if a stop was saved.
     this.#latched = this.#stopFile.exists();
     this.#halt();
@@ -307,7 +399,7 @@ export class SimulatedRobot
     }
     const position = compose(inverse(this.#mapPlace), this.#place);
     this.emit('position', position);
-    const mapping = this.#map.needs(position);
+    const mapping = this.#mapping && this.#map.needs(position);
     if (!mapping && !this.#watchingMap) {
       return;
     }

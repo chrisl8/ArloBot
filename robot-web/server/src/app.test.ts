@@ -25,6 +25,8 @@ describe('server', () => {
       host: '127.0.0.1',
       port: 0,
       stateFolder,
+      mapFolder: join(stateFolder, 'maps'),
+      waypointFolder: join(stateFolder, 'waypoints'),
     });
     socket = io(`http://127.0.0.1:${app.port}`);
     state = undefined;

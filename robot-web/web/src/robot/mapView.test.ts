@@ -1,6 +1,6 @@
-import type { GridMap, RobotState } from '@robot-web/shared';
+import type { GridMap, MapStatus, RobotState } from '@robot-web/shared';
 import { expect, it } from 'vitest';
-import { mapView, navigationText } from './mapView';
+import { mapStatusText, mapView, navigationText } from './mapView';
 
 const state: RobotState = {
   time: 0,
@@ -12,6 +12,7 @@ const state: RobotState = {
   speed: null,
   position: { x: 0, y: 0, heading: 0 },
   navigation: null,
+  map: { loaded: null, task: null, result: null },
 };
 const map: GridMap = {
   width: 1,
@@ -43,6 +44,26 @@ it('only allows Go when the robot can move and knows where it is', () => {
 it('allows Go after a trip has ended', () => {
   const navigation = { ...going, status: 'cancelled' } as const;
   expect(mapView(true, { ...state, navigation }, map).canGo).toBe(true);
+});
+
+it('does not allow Go while the map is being replaced', () => {
+  const during = (task: MapStatus['task']) =>
+    mapView(true, { ...state, map: { ...state.map, task } }, map).canGo;
+  expect(during('saving')).toBe(true);
+  expect(during('loading')).toBe(false);
+  expect(during('positioning')).toBe(false);
+  expect(during('clearing')).toBe(false);
+});
+
+it('says which map this is, and whether it is saved', () => {
+  const text = (loaded: MapStatus['loaded'], changes = {}) =>
+    mapStatusText({ ...state, map: { ...state.map, loaded }, ...changes });
+  expect(text({ name: null, mode: 'mapping' })).toContain('not saved');
+  expect(text({ name: 'house', mode: 'mapping' })).toContain('Adding to house');
+  expect(text({ name: 'house', mode: 'using' })).toBe('Using house');
+  expect(text({ name: null, mode: 'using' })).toContain('Unknown map');
+  expect(text(null)).toContain('not answering');
+  expect(text(null, { rosConnected: false })).toContain('without ROS');
 });
 
 it('only blames ROS when it is not running', () => {

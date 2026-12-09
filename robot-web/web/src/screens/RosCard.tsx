@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { Power } from 'lucide-react';
+import { ConfirmButton } from '@/components/ConfirmButton';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { rosView } from '@/robot/rosView';
@@ -25,54 +25,18 @@ export function StartRos() {
   );
 }
 
-/** Asks first. This is not a dialog, because that would cover STOP. */
 function StopRos() {
   const rosPending = useRobot((robot) => robot.rosPending);
-  const [asking, setAsking] = useState(false);
-
-  if (!asking) {
-    return (
-      <Button
-        size="lg"
-        className="h-12"
-        variant="outline"
-        disabled={rosPending}
-        onClick={() => setAsking(true)}
-      >
-        <Power /> Stop ROS
-      </Button>
-    );
-  }
   return (
-    <div
-      role="group"
-      aria-label="Confirm stopping ROS"
-      className="flex flex-col gap-3"
+    <ConfirmButton
+      about="stopping ROS"
+      question="This also presses STOP. A map that is not saved will be lost."
+      confirm="Yes, stop ROS"
+      disabled={rosPending}
+      onConfirm={() => void sendRosCommand('stopRos')}
     >
-      <p>This also presses STOP. A map that is not saved will be lost.</p>
-      {/* Cancel is where Stop ROS was, so that a double tap does nothing. */}
-      <div className="flex gap-2">
-        <Button
-          size="lg"
-          className="h-12"
-          variant="outline"
-          onClick={() => setAsking(false)}
-        >
-          Cancel
-        </Button>
-        <Button
-          size="lg"
-          className="h-12"
-          variant="destructive"
-          onClick={() => {
-            setAsking(false);
-            void sendRosCommand('stopRos');
-          }}
-        >
-          Yes, stop ROS
-        </Button>
-      </div>
-    </div>
+      <Power /> Stop ROS
+    </ConfirmButton>
   );
 }
 

@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type {
   ArloStatus,
+  MapStatus,
   NavigationState,
   Pose,
   RobotState,
@@ -23,6 +24,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
   #rosConnected = false;
   #stopRequested = false;
   #navigation: NavigationState | null = null;
+  #map: MapStatus = { loaded: null, task: null, result: null };
   #ros: Ros = { status: null, log: [] };
   readonly #simulated: boolean;
   readonly #changed = () => this.emit('change');
@@ -65,6 +67,11 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     this.#changed();
   }
 
+  setMapStatus(map: MapStatus): void {
+    this.#map = map;
+    this.#changed();
+  }
+
   /** Only move a robot that says it is not stopped. */
   canMove(): boolean {
     return (
@@ -88,6 +95,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
       speed: this.#speed.value,
       position: this.#position.value,
       navigation: this.#navigation,
+      map: this.#map,
     };
   }
 

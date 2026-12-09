@@ -19,6 +19,7 @@ const view = (
       speed: null,
       position: null,
       navigation: null,
+      map: { loaded: null, task: null, result: null },
     },
     ...input,
   });

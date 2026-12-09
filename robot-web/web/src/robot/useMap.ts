@@ -3,9 +3,11 @@ import {
   gridMapSchema,
   lidarScanSchema,
   pathSchema,
+  savedMapSchema,
   type GridMap,
   type LidarScan,
   type Path,
+  type SavedMap,
 } from '@robot-web/shared';
 import { create } from 'zustand';
 import { request, socket, type MapCommand } from './useRobot';
@@ -18,6 +20,8 @@ interface MapData {
 }
 
 interface MapStore extends MapData {
+  /** The saved maps. Null until the server sends them. */
+  maps: SavedMap[] | null;
   pending: boolean;
   /** What went wrong with the last command. */
   problem: string | null;
@@ -27,6 +31,7 @@ const nothing: MapData = { map: null, scan: null, path: null };
 
 export const useMap = create<MapStore>(() => ({
   ...nothing,
+  maps: null,
   pending: false,
   problem: null,
 }));
@@ -40,7 +45,12 @@ socket.on('scan', (raw) => {
 socket.on('path', (raw) => {
   useMap.setState({ path: pathSchema.nullable().catch(null).parse(raw) });
 });
-socket.on('disconnect', () => useMap.setState(nothing));
+socket.on('maps', (raw) => {
+  useMap.setState({
+    maps: savedMapSchema.array().nullable().catch(null).parse(raw),
+  });
+});
+socket.on('disconnect', () => useMap.setState({ ...nothing, maps: null }));
 
 /** Use this on a screen that shows the map. The server only sends it to those. */
 export function useWatchMap(): void {

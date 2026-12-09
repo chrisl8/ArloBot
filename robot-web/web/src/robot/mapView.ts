@@ -1,5 +1,6 @@
 import {
   isNavigating,
+  isReplacingMap,
   type GridMap,
   type NavigationState,
   type RobotState,
@@ -21,7 +22,8 @@ export function mapView(
 ): MapView {
   const { canDrive, reasons } = driveView(connected, state);
   const messages = [...reasons];
-  if (state?.rosConnected) {
+  const replacing = !!state && isReplacingMap(state.map);
+  if (state?.rosConnected && !replacing) {
     if (!map) {
       messages.push('Waiting for the map');
     }
@@ -31,9 +33,35 @@ export function mapView(
   }
   return {
     canGo:
-      canDrive && !!map && !!state?.position && !isNavigating(state.navigation),
+      canDrive &&
+      !replacing &&
+      !!map &&
+      !!state?.position &&
+      !isNavigating(state.navigation),
     messages,
   };
+}
+
+const taskTexts = {
+  saving: 'Saving the map',
+  loading: 'Loading the map',
+  positioning: 'Finding the position on the map',
+  clearing: 'Starting a new map',
+};
+
+export function mapStatusText({ rosConnected, map }: RobotState): string {
+  const { loaded, task } = map;
+  if (task) return taskTexts[task];
+  if (!rosConnected) return 'No map without ROS';
+  if (!loaded) return 'slam_toolbox is not answering';
+  if (loaded.mode === 'using') {
+    return loaded.name === null
+      ? 'Unknown map. Load one again'
+      : `Using ${loaded.name}`;
+  }
+  return loaded.name === null
+    ? 'This map is not saved'
+    : `Adding to ${loaded.name}. Save it to keep the changes`;
 }
 
 export function navigationText({

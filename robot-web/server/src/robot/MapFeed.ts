@@ -112,6 +112,11 @@ export class MapFeed extends EventEmitter<{
     }
   }
 
+  /** The map is being replaced, so nobody should compare the lidar points with the old one. */
+  forget(): void {
+    this.#clear();
+  }
+
   close(): void {
     this.removeAllListeners();
     this.#clear();

@@ -19,12 +19,27 @@ const toCell = (metres: number) => Math.floor(metres / RESOLUTION) + SIZE / 2;
 
 /** A map made from lidar scans. */
 export class SimulatedMap {
-  readonly #cells = new Uint8Array(SIZE * SIZE).fill(UNKNOWN_CELL);
+  readonly #cells: Uint8Array;
   #lastPosition: Pose | undefined;
   #left = SIZE;
   #right = 0;
   #bottom = SIZE;
   #top = 0;
+
+  /** Give it the cells of a saved map to load it. */
+  constructor(cells?: Uint8Array) {
+    this.#cells = new Uint8Array(SIZE * SIZE).fill(UNKNOWN_CELL);
+    cells?.forEach((cell, index) => {
+      if (cell !== UNKNOWN_CELL) {
+        this.#setCell(index % SIZE, Math.floor(index / SIZE), cell);
+      }
+    });
+  }
+
+  /** For saving it. */
+  get cells(): Uint8Array {
+    return this.#cells;
+  }
 
   /** Whether a scan from there would add something. */
   needs(position: Pose): boolean {
@@ -75,8 +90,10 @@ export class SimulatedMap {
   }
 
   #set(x: number, y: number, value: number): void {
-    const column = toCell(x);
-    const row = toCell(y);
+    this.#setCell(toCell(x), toCell(y), value);
+  }
+
+  #setCell(column: number, row: number, value: number): void {
     if (column < 0 || column >= SIZE || row < 0 || row >= SIZE) {
       return;
     }

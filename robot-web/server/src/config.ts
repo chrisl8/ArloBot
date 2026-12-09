@@ -7,6 +7,8 @@ export interface Config {
   port: number;
   /** Holds the STOP file. */
   stateFolder: string;
+  mapFolder: string;
+  waypointFolder: string;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv): Config {
@@ -24,7 +26,14 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
         'ROBOT_WEB_STATE_FOLDER is only for the simulated robot, because propeller_node always uses the same folder',
       );
     }
-    return { robot, host, port, stateFolder: join(realFolder, 'status') };
+    return {
+      robot,
+      host,
+      port,
+      stateFolder: join(realFolder, 'status'),
+      mapFolder: join(realFolder, 'rosmaps'),
+      waypointFolder: join(realFolder, 'waypoints'),
+    };
   }
   if (robot !== 'simulated') {
     throw new Error(`ROBOT_WEB_ROBOT must be simulated or ros, not ${robot}`);
@@ -38,5 +47,12 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   if (`${stateFolder}${sep}`.startsWith(`${realFolder}${sep}`)) {
     throw new Error(`A simulated robot must not use ${realFolder}`);
   }
-  return { robot, host, port, stateFolder };
+  return {
+    robot,
+    host,
+    port,
+    stateFolder,
+    mapFolder: join(stateFolder, 'maps'),
+    waypointFolder: join(stateFolder, 'waypoints'),
+  };
 }

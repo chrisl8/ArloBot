@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { isNavigating, type Pose } from '@robot-web/shared';
+import { isNavigating, isReplacingMap, type Pose } from '@robot-web/shared';
 import { TriangleAlert } from 'lucide-react';
 import type { Point } from '@/robot/mapGeometry';
 import { mapView } from '@/robot/mapView';
 import { useMap, useWatchMap } from '@/robot/useMap';
 import { useRobot } from '@/robot/useRobot';
 import { MapCanvas } from './MapCanvas';
+import { MapsPanel } from './MapsPanel';
 import { NavigationPanel } from './NavigationPanel';
+import { PlacingPanel } from './PlacingPanel';
 import { StartRos } from './RosCard';
 
 const toDegrees = (radians: number) => Math.round((radians * 180) / Math.PI);
@@ -16,9 +18,20 @@ export function Map() {
   const { connected, state } = useRobot();
   const { map, scan, path, problem } = useMap();
   const [marker, setMarker] = useState<Pose | null>(null);
+  /** Where the user says that the robot is, while they are still moving it. */
+  const [chosenPlace, setPlace] = useState<Pose | null>(null);
   const { canGo, messages } = mapView(connected, state, map);
   const position = state?.position ?? null;
   const going = isNavigating(state?.navigation ?? null);
+
+  // Both belong to the map that was there when the user chose them. Another
+  // map must not get them, also not if it came while this was disconnected.
+  const mapMayChange = !state?.rosConnected || isReplacingMap(state.map);
+  if (mapMayChange && (marker || chosenPlace)) {
+    setMarker(null);
+    setPlace(null);
+  }
+  const place = state?.map.loaded?.mode === 'using' ? chosenPlace : null;
 
   const chooseGoal = ({ x, y }: Point) => {
     if (map && !going) {
@@ -33,13 +46,15 @@ export function Map() {
       <h1 className="sr-only">Map</h1>
       <MapCanvas
         map={map}
-        scan={scan}
+        scan={scan && place ? { ...scan, position: place } : scan}
         path={going ? path : null}
-        position={position}
+        position={place ? null : position}
         goal={going ? (state?.navigation?.goal ?? null) : null}
-        marker={going ? null : marker}
-        onTap={chooseGoal}
-        onMarker={setMarker}
+        marker={place ?? (going ? null : marker)}
+        onTap={(point) =>
+          place ? setPlace({ ...place, ...point }) : chooseGoal(point)
+        }
+        onMarker={place ? setPlace : setMarker}
       />
       <div className="flex items-start justify-between gap-4">
         <ul aria-label="Why the robot may not go" className="min-h-5">
@@ -60,11 +75,23 @@ export function Map() {
         </p>
       </div>
       <StartRos />
-      <NavigationPanel
-        canGo={canGo}
-        marker={marker}
-        clearMarker={() => setMarker(null)}
-      />
+      {place ? (
+        <PlacingPanel place={place} close={() => setPlace(null)} />
+      ) : (
+        <>
+          <NavigationPanel
+            canGo={canGo}
+            marker={marker}
+            clearMarker={() => setMarker(null)}
+          />
+          <MapsPanel
+            startPlacing={() => {
+              setMarker(null); // It would be on the wrong place too.
+              setPlace(position ?? { x: 0, y: 0, heading: 0 });
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

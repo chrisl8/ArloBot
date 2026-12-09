@@ -1,8 +1,9 @@
-import type {
-  CommandReply,
-  NavigateCommand,
-  NavigationState,
-  Pose,
+import {
+  isReplacingMap,
+  type CommandReply,
+  type NavigateCommand,
+  type NavigationState,
+  type Pose,
 } from '@robot-web/shared';
 import type { NavigationResult, RobotAdapter } from './RobotAdapter.ts';
 import type { StateStore } from './StateStore.ts';
@@ -58,7 +59,7 @@ export class Navigation {
     if (!this.#state.canMove()) {
       return refuse('The robot is stopped or not answering');
     }
-    const { time, position } = this.#state.get();
+    const { time, position, map } = this.#state.get();
     const age = time - stateTime;
     if (age < 0 || age > MAX_STATE_AGE_MS) {
       return refuse('The connection is too slow. Press Go again');
@@ -68,6 +69,9 @@ export class Navigation {
     }
     if (this.#trip || this.#active) {
       return refuse('The robot is already going somewhere');
+    }
+    if (isReplacingMap(map)) {
+      return refuse('The map is being replaced');
     }
     if (!position) {
       return refuse("The robot doesn't know where it is");

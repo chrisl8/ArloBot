@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { arloStatusSchema } from '@robot-web/shared';
 import { z } from 'zod';
 import type {
+  LoadedMap,
   NavigationResult,
   RobotAdapter,
   RobotEvents,
@@ -167,6 +168,26 @@ export class RosRobot
   }
 
   navigate(): Promise<NavigationResult> {
+    return Promise.reject(new Error('not available yet'));
+  }
+
+  getLoadedMap(): Promise<LoadedMap> {
+    return Promise.reject(new Error('not available yet'));
+  }
+
+  setLoadedMap(): Promise<void> {
+    return Promise.reject(new Error('not available yet'));
+  }
+
+  saveMap(): Promise<void> {
+    return Promise.reject(new Error('not available yet'));
+  }
+
+  loadMap(): Promise<void> {
+    return Promise.reject(new Error('not available yet'));
+  }
+
+  newMap(): Promise<void> {
     return Promise.reject(new Error('not available yet'));
   }
 

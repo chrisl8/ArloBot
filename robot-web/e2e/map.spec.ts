@@ -180,3 +180,124 @@ test('a trip goes on without the page, and says why it failed', async ({
     page.getByText(/did not get there: There is no way/),
   ).toBeVisible();
 });
+
+const button = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true });
+const currentMap = (page: Page) => page.getByLabel('Current map');
+
+async function saveMap(page: Page, name: string) {
+  await button(page, 'Maps').click();
+  await page.getByLabel('Name of the map').fill(name);
+  await button(page, 'Save').click();
+  await expect(page.getByText(`Saved as ${name}`)).toBeVisible();
+}
+
+test('saves a map, and loads it after ROS was restarted', async ({
+  page,
+  robot,
+}, testInfo) => {
+  await expect(currentMap(page)).toHaveText('This map is not saved');
+  await saveMap(page, 'house');
+  await expect(currentMap(page)).toHaveText(/^Adding to house/);
+  await page.screenshot({ path: testInfo.outputPath('maps.png') });
+  await robot.control({ ros: false });
+  await robot.control({ ros: true });
+  await expect(currentMap(page)).toHaveText('This map is not saved');
+  await button(page, 'Load house').click();
+  await expect(page.getByText('will be lost')).toBeVisible();
+  await button(page, 'Yes, load it').click();
+  await expect(currentMap(page)).toHaveText('Using house');
+  await expect(page.getByText('line up with the walls')).toBeVisible();
+  await expect.poll(() => drawn(page)).toBeGreaterThan(0.1);
+  await page.screenshot({ path: testInfo.outputPath('loaded.png') });
+});
+
+test('the user can show the robot where it is', async ({
+  page,
+  robot,
+}, testInfo) => {
+  await saveMap(page, 'house');
+  await robot.control({ driving: true });
+  await expect(position(page)).toHaveText(/^2\.\d/, { timeout: 10_000 });
+  await robot.control({ driving: false });
+  await page.waitForTimeout(600);
+  await robot.control({ ros: false });
+  await robot.control({ ros: true });
+  await button(page, 'Load house').click();
+  await button(page, 'Yes, load it').click();
+  await expect(currentMap(page)).toHaveText('Using house');
+  await expect(position(page)).toHaveText(/^-?0\.0, /); // It isn't there
+  await button(page, 'Centre on the robot').click();
+  await button(page, 'Wrong place?').click();
+  await expect(button(page, 'STOP')).toBeInViewport();
+  // The marker is in the middle, and the first tap may only be a little off.
+  const box = await canvas(page).boundingBox();
+  if (!box) throw new Error('It is not visible');
+  await canvas(page).click({
+    position: { x: box.width / 2 + 125, y: box.height / 2 },
+  });
+  await page.screenshot({ path: testInfo.outputPath('placing.png') });
+  await button(page, 'The robot is here').click();
+  await expect(page.getByText(/^Check that the lidar points/)).toBeVisible();
+  await expect(currentMap(page)).toHaveText('Using house');
+  await expect(position(page)).toHaveText(/^2\.\d, 0\.0 m/);
+});
+
+test('asks before replacing or deleting a map', async ({ page }) => {
+  await saveMap(page, 'house');
+  await button(page, 'Save').click();
+  await expect(page.getByText('This replaces the saved map')).toBeVisible();
+  await button(page, 'Yes, replace it').click();
+  await expect(page.getByText('Saved as house')).toBeVisible();
+  await expect(button(page, 'Delete house')).toBeDisabled();
+  await button(page, 'New map').click();
+  await button(page, 'Yes, start a new map').click();
+  await expect(currentMap(page)).toHaveText('This map is not saved');
+  await button(page, 'Maps').click();
+  await button(page, 'Delete house').click();
+  await button(page, 'Yes, delete it').click();
+  await expect(page.getByText('There are no saved maps')).toBeVisible();
+});
+
+test('says when saving or loading fails, and STOP works meanwhile', async ({
+  page,
+  robot,
+}) => {
+  await robot.control({ failSave: true });
+  await button(page, 'Maps').click();
+  await page.getByLabel('Name of the map').fill('not valid');
+  await expect(button(page, 'Save')).toBeDisabled();
+  await page.getByLabel('Name of the map').fill('house');
+  await button(page, 'Save').click();
+  await expect(page.getByText('did not write the map')).toBeVisible();
+  await robot.control({ failSave: false });
+  await button(page, 'Save').click();
+  await expect(page.getByText('Saved as house')).toBeVisible();
+  await robot.control({ lidarSilent: true });
+  await button(page, 'Load house').click();
+  await button(page, 'Yes, load it').click();
+  await expect(currentMap(page)).toHaveText('Loading the map');
+  await button(page, 'STOP').click();
+  await expect(button(page, 'Resume')).toBeVisible();
+  await expect(page.getByText('did not find its position')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(currentMap(page)).toHaveText('Unknown map. Load one again');
+});
+
+test('continues a loaded map, and forgets the marker of the old one', async ({
+  page,
+}) => {
+  await saveMap(page, 'house');
+  await button(page, 'Load house').click();
+  await button(page, 'Yes, load it').click();
+  await expect(currentMap(page)).toHaveText('Using house');
+  await canvas(page).click();
+  await expect(button(page, 'Go')).toBeVisible();
+  await button(page, 'Maps').click();
+  // Nothing is lost, so it doesn't ask.
+  await button(page, 'Continue mapping').click();
+  await expect(currentMap(page)).toHaveText(/^Adding to house/);
+  await expect(button(page, 'Go')).toBeHidden();
+  await expect(button(page, 'Wrong place?')).toBeHidden();
+});

@@ -122,6 +122,46 @@ export const isNavigating = (navigation: NavigationState | null): boolean =>
   navigation !== null &&
   ['starting', 'going', 'cancelling'].includes(navigation.status);
 
+/** For maps and waypoints. They become file names, so only allow what is safe there. */
+export const nameSchema = z
+  .string()
+  .max(50)
+  .regex(/^[A-Za-z0-9_][A-Za-z0-9_-]*$/);
+
+export const savedMapSchema = z.object({ name: nameSchema });
+export type SavedMap = z.infer<typeof savedMapSchema>;
+
+export const mapTaskSchema = z.enum([
+  'saving',
+  'loading',
+  /** The user said where the robot is. */
+  'positioning',
+  /** Starting a new map. */
+  'clearing',
+]);
+export type MapTask = z.infer<typeof mapTaskSchema>;
+
+export const mapStatusSchema = z.object({
+  /** Null while slam_toolbox doesn't say. */
+  loaded: z
+    .object({
+      /** Null if it was never saved, or if loading it went wrong. */
+      name: nameSchema.nullable(),
+      /** Whether the map is being added to, or only used. */
+      mode: z.enum(['mapping', 'using']),
+    })
+    .nullable(),
+  /** What is being done with it now. */
+  task: mapTaskSchema.nullable(),
+  /** How the last task ended. */
+  result: z.object({ ok: z.boolean(), text: z.string() }).nullable(),
+});
+export type MapStatus = z.infer<typeof mapStatusSchema>;
+
+/** The position means nothing while the map is being replaced. */
+export const isReplacingMap = ({ task }: MapStatus): boolean =>
+  task !== null && task !== 'saving';
+
 /** In all of this, null means "unknown": the robot is not reporting it right now. */
 export const robotStateSchema = z.object({
   /** When the server sent this, in ms by its own clock. Drive commands return it. */
@@ -143,6 +183,7 @@ export const robotStateSchema = z.object({
   position: poseSchema.nullable(),
   /** The trip that is going on, or how the last one ended. */
   navigation: navigationSchema.nullable(),
+  map: mapStatusSchema,
 });
 export type RobotState = z.infer<typeof robotStateSchema>;
 
@@ -184,6 +225,17 @@ export const commandSchema = z.discriminatedUnion('type', [
   driveCommandSchema,
   navigateCommandSchema,
   z.strictObject({ type: z.literal('cancelNavigation') }),
+  z.strictObject({
+    type: z.literal('saveMap'),
+    name: nameSchema,
+    /** The user agreed to lose the map that has this name. */
+    replace: z.boolean(),
+  }),
+  z.strictObject({ type: z.literal('loadMap'), name: nameSchema }),
+  z.strictObject({ type: z.literal('setPosition'), position: poseSchema }),
+  z.strictObject({ type: z.literal('continueMapping') }),
+  z.strictObject({ type: z.literal('newMap') }),
+  z.strictObject({ type: z.literal('deleteMap'), name: nameSchema }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 
@@ -200,6 +252,8 @@ export type CommandReply = z.infer<typeof commandReplySchema>;
 /** Socket.io events. Payloads are unknown on arrival, so that they must be parsed. */
 export interface ServerToClientEvents {
   state: (state: unknown) => void;
+  /** The saved maps, on connecting and when they change. */
+  maps: (maps: unknown) => void;
   /** The rest is only sent to browsers that show the map. Null means unknown. */
   map: (map: unknown) => void;
   scan: (scan: unknown) => void;
@@ -236,5 +290,9 @@ export const simulatorControlsSchema = z.strictObject({
   obstacle: z.boolean(),
   /** The lidar sends nothing, so the robot no longer knows where it is. */
   lidarSilent: z.boolean(),
+  /** slam_toolbox says that it saved the map, but writes nothing. */
+  failSave: z.boolean(),
+  /** slam_toolbox says that it loaded a map, but keeps the old one. */
+  failLoad: z.boolean(),
 });
 export type SimulatorControls = z.infer<typeof simulatorControlsSchema>;

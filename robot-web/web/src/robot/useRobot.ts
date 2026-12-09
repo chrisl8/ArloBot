@@ -19,7 +19,17 @@ type ButtonCommand = Extract<Command, { type: 'stop' | 'resume' }>;
 type RosCommand = Extract<Command, { type: 'startRos' | 'stopRos' }>;
 export type MapCommand = Extract<
   Command,
-  { type: 'navigate' | 'cancelNavigation' }
+  {
+    type:
+      | 'navigate'
+      | 'cancelNavigation'
+      | 'saveMap'
+      | 'loadMap'
+      | 'setPosition'
+      | 'continueMapping'
+      | 'newMap'
+      | 'deleteMap';
+  }
 >;
 
 interface RobotStore {

@@ -24,6 +24,14 @@ export interface RobotEvents {
   path: [path: Path];
 }
 
+export interface LoadedMap {
+  /** Null if it was never saved, or if we can't be sure. */
+  name: string | null;
+  mode: 'mapping' | 'using';
+  /** Where the robot was when the map was begun. */
+  start: Pose;
+}
+
 export interface NavigationResult {
   status: 'arrived' | 'cancelled' | 'failed';
   reason?: string;
@@ -56,6 +64,18 @@ export interface RobotAdapter extends EventEmitter<RobotEvents> {
   navigate(goal: Pose, progress: NavigationProgress): Promise<NavigationResult>;
   /** Cancel every navigation goal. Rejects if there is no answer, and may be slow to. */
   cancelNavigation(): Promise<void>;
+  /**
+   * slam_toolbox doesn't know which map it has, so we keep a note there.
+   * It survives a restart of this server, and disappears with slam_toolbox.
+   */
+  getLoadedMap(): Promise<LoadedMap>;
+  setLoadedMap(map: LoadedMap): Promise<void>;
+  /** The file has no extension. Can resolve although nothing was written. */
+  saveMap(file: string): Promise<void>;
+  /** Can resolve although nothing was loaded. Also forgets the obstacles that Nav2 knew. */
+  loadMap(file: string, mode: LoadedMap['mode'], position: Pose): Promise<void>;
+  /** Start again with an empty map. Also forgets the obstacles that Nav2 knew. */
+  newMap(): Promise<void>;
   /** Somebody is looking at the map, or nobody is any more. */
   watchMap(watching: boolean): void;
 }
