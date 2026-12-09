@@ -103,6 +103,25 @@ If something breaks, check here first to see whether one of these changes caused
   - With the wheels off the ground and turning at the slow speed (2026-12-08), they stopped promptly when ROS was stopped as the page does it, with `ros_kill.sh`, and by killing `ros2 launch` with SIGKILL. One run each, judged by eye, because nothing reports the speed once `propeller_node` has gone.
   - Found on the way: a signal that interrupted a send left the serial port marked as busy, so the stop on exit waited for more than a second. Fixed in `PropellerSerialInterface.py`.
 - **The Propeller board sometimes never finished starting.** It repeated "Propeller Activity Board Ready" and sent no status. Until it is initialized, the board reads one packet every 500 ms into a 64 byte buffer. `propeller_node` answers each "Ready" with two packets, and `watchDog()`, which has run every second since `b41e144`, sent the settings as well. A simulation of the buffer got stuck in the same way, and not without the extra packet. `watchDog()` now sends settings only after 1.5 s without a "Ready". On twoflower with STOP on, one of the two starts whose logs I compared before the fix was stuck for its whole 50 s; after it, 10 out of 10 worked, about 1 to 1.5 s after the first "Ready". No firmware change.
+- **Web interface rebuild, step 4: the Map screen.** Maps, waypoints and going to a place, with the simulated robot and the real one. `robot-web/README.md` explains how it works.
+  - `robot_launch.py` now starts `map_and_localization_slam_toolbox_node`, which can switch between making a map and only using one. Its authors call it experimental. On twoflower, standing still, it used about 7% of a core making a map, 8 to 9% using one, and 70 to 104 MB.
+  - Checked on twoflower on 2026-12-08, standing still with STOP on: the lidar points lie on the walls of the map; save, load, continue mapping and new map take 0.2 to 2.4 s; a position that was 15 cm and 10° wrong was corrected to within 2 mm and 0.1°; after a restart of the web server it still knows which map is loaded; after a restart of ROS the saved map loads again.
+  - The web server uses about 18% of a core with the Map screen closed and 21% with it open, and it sends about 7 and 21 kB/s. It was 29% and 32% until `/tf` was read from its raw bytes.
+  - Goals were tried with the real rclnodejs and a stand-in for Nav2, in another ROS domain: arriving, failing, being refused, cancelling, and being accepted too late.
+  - **Not tested: the robot driving to a goal, and making a map while driving.** See the next section.
+- **The 4 upper PING sensors aren't connected, and they block the robot.** They read a constant 0.217 m at 0, 28, 180 and 332 degrees. The fix is `NUMBER_OF_PING_SENSORS` 10 instead of 14 in the firmware header for twoflower, which drops numbers 10 to 13. It is built but **not flashed yet**. The QuickStart board doesn't need to change.
+
+## To test when the robot can drive
+
+Nav2 has never driven this robot on the floor with the present settings. Keep the old server and site until these pass. Flash the firmware with 10 PING sensors first. Somebody stands near the MOTORS switch, and Nav2's speed is lowered from 0.5 to about 0.2 m/s for that run of ROS.
+
+1. Drive around with the joystick and make a map of a room. Save it.
+2. A goal 1 m away. STOP on the way, then Resume: it must stay still.
+3. A goal further away, with Cancel on the way. Then one where the joystick is touched on the way.
+4. A goal behind an obstacle, and one that can't be reached.
+5. Restart ROS with the robot at Home, load the map and go to a waypoint. Then the same with the robot starting somewhere else.
+6. Turn the phone's screen off during a trip: the robot arrives.
+7. STOP while driving with the Xbox controller.
 
 ## Hardware notes
 

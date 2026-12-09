@@ -64,7 +64,6 @@ I would love to build a new version of this robot, but I haven't the free time f
 Until then, enjoy this for what it is, and understand that any commits you see will be rather focused on a set of hardware that is no longer available.
 
 ## ROS2 ToDo:
- - Reproduce the former ability to save and re-use old maps.
  - Consider dropping "watchdog" from propeller_node
    - I don't think that I need the stationary odometry publisher anymore?
    - Although it currenty also watches for and updates mismatches between ROS params and Propeller board.
@@ -87,7 +86,7 @@ Until then, enjoy this for what it is, and understand that any commits you see w
  - Rebuild my robot's Pi from scratch and ensure it still works
  - Could the PING and IR sensors be mapped into the "Collision Monitor" so as to be used by ROS but without affecting the map?
  - Re-implement old functions that might be built into NAV2 now if I can sort out how to use them:
-   - Go to waypoints
+   - Go to waypoints (built in `robot-web/`, to be tested on the floor)
    - Go "home" (dock?)
    - Go to a specific location
  - Clean up this readme and other docs that it links to
@@ -426,7 +425,7 @@ Note that xBox 360 Controller operation is always live when ROS is running this 
 # Web Based Operation #
 
 Finally, the entire robot can be operated from the web.  
-The new web interface is at http://<robot_ip_address>:8081/ and can drive the robot and start and stop ROS. See [robot-web/README.md](robot-web/README.md).  
+The new web interface is at http://<robot_ip_address>:8081/ and can drive the robot, start and stop ROS, make, save and load maps, and send the robot to places on them (not yet tested with the real robot driving). See [robot-web/README.md](robot-web/README.md).  
 The rest of this section is about the old one, which it will replace.
 
 Go to http://<robot_ip_address>:8080/

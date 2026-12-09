@@ -2,7 +2,9 @@
 
 The new web interface for the robot. It will replace `node/` and `website/`. Until then the robot runs both.
 
-It works with a simulated robot and the real one. It has STOP and Resume, starting and stopping ROS, the status strip, and the Drive and Diagnostics screens. Map and Tasks are placeholders.
+It works with a simulated robot and the real one. It has STOP and Resume, starting and stopping ROS (on the Diagnostics screen), the status strip, and the Drive, Map and Diagnostics screens. Tasks is a placeholder.
+
+**The real robot has not driven to a place on the map yet.** The tests for that are listed in `REVIVAL_NOTES.md` at the top of the repository.
 
 ## Run it
 
@@ -17,12 +19,12 @@ Open the address Vite prints (normally http://localhost:5173). The Diagnostics s
 
 To run the built version, use `npm run build` and `npm start`, then open http://localhost:8081.
 
-| Setting                  | Default                     |                                                                                                                                                 |
-| ------------------------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ROBOT_WEB_ROBOT`        | `simulated`                 | `ros` for the real robot                                                                                                                        |
-| `ROBOT_WEB_PORT`         | `8081`                      | `npm run dev` expects the default                                                                                                               |
-| `ROBOT_WEB_HOST`         | `127.0.0.1`                 | The address to listen on                                                                                                                        |
-| `ROBOT_WEB_STATE_FOLDER` | a folder in the temp folder | Holds the simulated robot's `STOP` file. `~/.arlobot` is refused, because that belongs to the real robot, which always uses `~/.arlobot/status` |
+| Setting                  | Default                     |                                                                                                                                                                     |
+| ------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ROBOT_WEB_ROBOT`        | `simulated`                 | `ros` for the real robot                                                                                                                                            |
+| `ROBOT_WEB_PORT`         | `8081`                      | `npm run dev` expects the default                                                                                                                                   |
+| `ROBOT_WEB_HOST`         | `127.0.0.1`                 | The address to listen on                                                                                                                                            |
+| `ROBOT_WEB_STATE_FOLDER` | a folder in the temp folder | Holds the simulated robot's `STOP` file, maps and waypoints. `~/.arlobot` is refused, because that belongs to the real robot, which always uses `~/.arlobot/status` |
 
 ## On the robot
 
@@ -45,6 +47,18 @@ journalctl --user -u robot-base -f      # the log of ROS
 
 `rclnodejs` is in `ros/`, outside the npm workspaces, because it can only be installed where ROS is. `npm audit` reports its `tar` dependency. It is used only by node-gyp, to unpack the Node headers from nodejs.org if there is no prebuilt binary. The fixed version, `tar` 8, breaks node-gyp 12.
 
+## Maps
+
+slam_toolbox starts with a new map whenever ROS starts. Drive around, then save the map on the Map screen.
+
+- **Load** only uses a map and doesn't change it. The robot is assumed to be at Home, which is where the map was begun. If the lidar points don't line up with the walls, press "Wrong place?" and show where it is.
+- **Continue mapping** adds to the loaded map. Save it again to keep that.
+- **Waypoints** belong to a saved map, so save a new map before adding any.
+- An unsaved map is lost when ROS stops, also when the old server does that after 15 minutes without driving.
+- A trip goes on if the browser disconnects. STOP, Cancel, the joystick and a normal stop of this server end it. After a crash of the server it goes on, and can be cancelled when the server is back.
+
+Maps are in `~/.arlobot/rosmaps/` and waypoints in `~/.arlobot/waypoints/<map>.json`.
+
 ## Check it
 
 ```bash
@@ -58,7 +72,7 @@ npm run e2e                      # browser tests, at phone and desktop size
 
 - `shared/`: Zod schemas for everything sent between the server and the browser, and the types made from them.
 - `server/`: runs as TypeScript directly in Node, with no build step.
-  - `robot/`: the robot behind one interface (`RobotAdapter`), the STOP rules, the robot's state, and the service that runs ROS (`RosService`, `RosControl`).
+  - `robot/`: the robot behind one interface (`RobotAdapter`), the STOP rules, the robot's state, the service that runs ROS (`RosService`, `RosControl`), going to places (`Navigation`), and maps and waypoints (`MapControl`, `WaypointControl`, `MapFiles`). `RosRobot` is the real robot and `SimulatedRobot` the other.
   - `gateway/`: talks to browsers.
   - `brain/`: will run tasks. It must not import from `gateway/`.
 - `ros/`: `rclnodejs`, installed only on the robot.
@@ -75,6 +89,13 @@ npm run e2e                      # browser tests, at phone and desktop size
 - Send one zero when driving ends and then nothing, or Nav2 can't drive.
 - The browser never queues a command while disconnected.
 - STOP and driving depend on what the robot reports (`rosConnected`), never on the state of the service (`ros`).
+- A goal is sent once, when somebody presses Go, and only if the robot may move. It is never sent again, also not after Resume. If the robot may no longer move, the goal is cancelled, also one that Nav2 accepts late.
+- Anything that replaces the map or the position cancels navigation first, and goals are refused until it is done.
+- slam_toolbox repeats its last position if the lidar stops. Judge a position by the time inside it, not by its arrival.
+- slam_toolbox answers the same whether loading worked or not, and can say that it saved a map when it didn't. Wait for a position after loading, and check the files after saving.
+- slam_toolbox exits if the contents of a map are invalid. Save under a temporary name and rename when complete.
+- The browser sends names of maps, never paths.
+- The map, lidar and path are only received from ROS and sent to browsers while somebody looks at them.
 - Stopping ROS presses STOP first, and goes ahead even if the robot doesn't answer.
 - Nothing may cover the STOP button, so ask questions in the page and not in a dialog.
 - Keep "ros" out of service names and of the arguments of anything that the server runs. `ros_kill.sh` kills every command with that in it.
