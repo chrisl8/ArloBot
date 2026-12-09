@@ -99,7 +99,9 @@ If something breaks, check here first to see whether one of these changes caused
   - With the new server killed, it was back and showing ROS after 14 s. ROS kept running and STOP stayed on.
   - The old server's idle timeout also stops ROS that was started through the new server, after 15 minutes.
   - `propeller_node` now stops the wheels when it exits. Before, only the board's own 5 s limit did.
-  - **Not tested yet:** a reboot, and stopping ROS while the wheels turn, including when `ros2 launch` crashes.
+  - After a reboot the new server came up by itself before anybody logged in, with STOP still on, and connected to ROS when it was started from there. The Wi-Fi was up 4 s before the server started, so the opposite order is not tested.
+  - With the wheels off the ground and turning at the slow speed (2026-12-08), they stopped promptly when ROS was stopped as the page does it, with `ros_kill.sh`, and by killing `ros2 launch` with SIGKILL. One run each, judged by eye, because nothing reports the speed once `propeller_node` has gone.
+  - Found on the way: a signal that interrupted a send left the serial port marked as busy, so the stop on exit waited for more than a second. Fixed in `PropellerSerialInterface.py`.
 - **The Propeller board sometimes never finished starting.** It repeated "Propeller Activity Board Ready" and sent no status. Until it is initialized, the board reads one packet every 500 ms into a 64 byte buffer. `propeller_node` answers each "Ready" with two packets, and `watchDog()`, which has run every second since `b41e144`, sent the settings as well. A simulation of the buffer got stuck in the same way, and not without the extra packet. `watchDog()` now sends settings only after 1.5 s without a "Ready". On twoflower with STOP on, one of the two starts whose logs I compared before the fix was stuck for its whole 50 s; after it, 10 out of 10 worked, about 1 to 1.5 s after the first "Ready". No firmware change.
 
 ## Hardware notes
