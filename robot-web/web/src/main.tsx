@@ -6,6 +6,7 @@ import './index.css';
 import { Layout } from './layout/Layout';
 import { Diagnostics } from './screens/Diagnostics';
 import { Drive } from './screens/Drive';
+import { Map } from './screens/Map';
 import { Placeholder } from './screens/Placeholder';
 
 const router = createBrowserRouter([
@@ -18,12 +19,7 @@ const router = createBrowserRouter([
       },
       {
         path: '/map',
-        element: (
-          <Placeholder
-            title="Map"
-            text="The live map, tap to navigate, waypoints and saved maps will be here."
-          />
-        ),
+        element: <Map />,
       },
       {
         path: '/tasks',

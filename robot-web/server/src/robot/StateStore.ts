@@ -1,41 +1,18 @@
 import { EventEmitter } from 'node:events';
-import type { ArloStatus, RobotState, Ros, Speed } from '@robot-web/shared';
+import type {
+  ArloStatus,
+  Pose,
+  RobotState,
+  Ros,
+  Speed,
+} from '@robot-web/shared';
+import { FreshValue } from './FreshValue.ts';
 import type { RobotAdapter } from './RobotAdapter.ts';
 
-/** Status and speed arrive about ten times a second. */
+/** Status, speed and position arrive about ten times a second. */
 const DATA_TIMEOUT_MS = 2000;
 /** The stop state arrives once a second. */
 const STOP_TIMEOUT_MS = 4000;
-
-/** A value that goes back to null when it stops being updated. */
-class FreshValue<T> {
-  #value: T | null = null;
-  #timer: NodeJS.Timeout | undefined;
-  readonly #timeout: number;
-  readonly #onChange: () => void;
-
-  constructor(timeout: number, onChange: () => void) {
-    this.#timeout = timeout;
-    this.#onChange = onChange;
-  }
-
-  get value(): T | null {
-    return this.#value;
-  }
-
-  set(value: T): void {
-    clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.clear(), this.#timeout);
-    this.#value = value;
-    this.#onChange();
-  }
-
-  clear(): void {
-    clearTimeout(this.#timer);
-    this.#value = null;
-    this.#onChange();
-  }
-}
 
 /**
  * The latest state of the robot.
@@ -49,6 +26,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
   readonly #changed = () => this.emit('change');
   readonly #status = new FreshValue<ArloStatus>(DATA_TIMEOUT_MS, this.#changed);
   readonly #speed = new FreshValue<Speed>(DATA_TIMEOUT_MS, this.#changed);
+  readonly #position = new FreshValue<Pose>(DATA_TIMEOUT_MS, this.#changed);
   readonly #stopConfirmed = new FreshValue<boolean>(
     STOP_TIMEOUT_MS,
     this.#changed,
@@ -59,6 +37,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     this.#simulated = robot.simulated;
     robot.on('status', (status) => this.#status.set(status));
     robot.on('speed', (speed) => this.#speed.set(speed));
+    robot.on('position', (position) => this.#position.set(position));
     robot.on('stopActive', (active) => this.#stopConfirmed.set(active));
     robot.on('connection', (connected) => {
       this.#rosConnected = connected;
@@ -91,6 +70,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
       },
       status: this.#status.value,
       speed: this.#speed.value,
+      position: this.#position.value,
     };
   }
 
@@ -102,6 +82,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
   #clear(): void {
     this.#status.clear();
     this.#speed.clear();
+    this.#position.clear();
     this.#stopConfirmed.clear();
   }
 }

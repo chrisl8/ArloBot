@@ -46,7 +46,7 @@ export const useRobot = create<RobotStore>(() => ({
   rosProblem: null,
 }));
 
-const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
+export const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
   transports: ['websocket'],
   reconnectionDelayMax: 2000,
 });

@@ -162,6 +162,10 @@ export class RosRobot
     );
   }
 
+  watchMap(): void {
+    // Not connected to the map yet.
+  }
+
   /**
    * Looks for propeller_node itself and not for its messages. If it hangs, ROS is still running,
    * and the page must say that the robot isn't answering.

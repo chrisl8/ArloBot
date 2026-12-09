@@ -9,10 +9,13 @@ import {
 import { Server } from 'socket.io';
 import type { Drive } from '../robot/Drive.ts';
 import type { EmergencyStop } from '../robot/EmergencyStop.ts';
+import type { MapFeed } from '../robot/MapFeed.ts';
 import type { RosControl } from '../robot/RosControl.ts';
 import type { StateStore } from '../robot/StateStore.ts';
 
 const STATE_INTERVAL_MS = 100;
+/** The browsers that show the map. */
+const MAP_ROOM = 'map';
 
 /** Browsers may open a WebSocket to any site, so only accept our own page. */
 export function isSameOrigin(
@@ -36,6 +39,7 @@ export class Gateway {
   constructor(
     http: HttpServer,
     state: StateStore,
+    mapFeed: MapFeed,
     emergencyStop: EmergencyStop,
     drive: Drive,
     rosControl: RosControl,
@@ -65,7 +69,26 @@ export class Gateway {
           }
         });
       });
-      socket.on('disconnect', () => drive.letGo(socket.id));
+      socket.on('watchMap', (watching) => {
+        if (watching === true) {
+          void socket.join(MAP_ROOM);
+          socket.emit('map', mapFeed.map);
+          socket.emit('scan', mapFeed.scan);
+        } else {
+          void socket.leave(MAP_ROOM);
+        }
+        mapFeed.watch(socket.id, watching === true);
+      });
+      socket.on('disconnect', () => {
+        drive.letGo(socket.id);
+        mapFeed.watch(socket.id, false);
+      });
+    });
+    mapFeed.on('map', (map) => this.#io.to(MAP_ROOM).emit('map', map));
+    mapFeed.on('scan', (scan) => {
+      const browsers = this.#io.to(MAP_ROOM);
+      // A slow connection may skip a scan, but not the news that there are none.
+      (scan ? browsers.volatile : browsers).emit('scan', scan);
     });
     // Sent even if nothing changed, because driving needs a recent state.
     // Volatile means that a slow connection skips some instead of falling behind.

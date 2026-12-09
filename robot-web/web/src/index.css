@@ -23,6 +23,7 @@
   --border: oklch(0.34 0.016 250);
   --input: oklch(0.42 0.018 250);
   --ring: oklch(0.8 0.09 220);
+  --lidar: oklch(0.75 0.17 330);
 }
 
 @theme inline {

@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import type { Pose } from './geometry.ts';
+
+export * from './geometry.ts';
 
 // Everything that crosses between the server and the browser is defined here,
 // and both ends check what they receive against it.
@@ -29,6 +32,46 @@ export const speedSchema = z.object({
   angular: z.number(),
 });
 export type Speed = z.infer<typeof speedSchema>;
+
+export const poseSchema: z.ZodType<Pose> = z.object({
+  x: z.number(),
+  y: z.number(),
+  heading: z.number(),
+});
+
+/** Socket.io makes an ArrayBuffer of binary data in the browser, and a Buffer in Node. */
+const bytesSchema = z.union([
+  z.instanceof(Uint8Array),
+  z.instanceof(ArrayBuffer).transform((buffer) => new Uint8Array(buffer)),
+]);
+
+export const UNKNOWN_CELL = 255;
+
+export const gridMapSchema = z
+  .object({
+    /** In cells. */
+    width: z.int().positive(),
+    height: z.int().positive(),
+    /** The size of a cell, in metres. */
+    resolution: z.number().positive(),
+    /** Where the corner of the first cell is. */
+    x: z.number(),
+    y: z.number(),
+    /** Rows along x, lowest y first. 0 is free, 100 is occupied, or UNKNOWN_CELL. */
+    cells: bytesSchema,
+  })
+  .refine(({ width, height, cells }) => cells.length === width * height, {
+    error: 'The number of cells is wrong',
+  });
+export type GridMap = z.infer<typeof gridMapSchema>;
+
+export const lidarScanSchema = z.object({
+  /** Where the robot was on the map at the time. */
+  position: poseSchema,
+  /** x and y of each point in turn, as seen from the robot. */
+  points: z.array(z.number()),
+});
+export type LidarScan = z.infer<typeof lidarScanSchema>;
 
 export const rosSchema = z.object({
   status: z
@@ -68,6 +111,8 @@ export const robotStateSchema = z.object({
   }),
   status: arloStatusSchema.nullable(),
   speed: speedSchema.nullable(),
+  /** Where the robot is on the map. */
+  position: poseSchema.nullable(),
 });
 export type RobotState = z.infer<typeof robotStateSchema>;
 
@@ -114,9 +159,14 @@ export type CommandReply = z.infer<typeof commandReplySchema>;
 /** Socket.io events. Payloads are unknown on arrival, so that they must be parsed. */
 export interface ServerToClientEvents {
   state: (state: unknown) => void;
+  /** These two are only sent to browsers that show the map. Null means unknown. */
+  map: (map: unknown) => void;
+  scan: (scan: unknown) => void;
 }
 export interface ClientToServerEvents {
   command: (command: unknown, reply: (reply: unknown) => void) => void;
+  /** Whether this browser shows the map. */
+  watchMap: (watching: unknown) => void;
 }
 
 /** Controls for the simulated robot. Only served when the robot is simulated. */
@@ -140,5 +190,7 @@ export const simulatorControlsSchema = z.strictObject({
   batteryLow: z.boolean(),
   /** The sensors see something in front of the robot. */
   obstacle: z.boolean(),
+  /** The lidar sends nothing, so the robot no longer knows where it is. */
+  lidarSilent: z.boolean(),
 });
 export type SimulatorControls = z.infer<typeof simulatorControlsSchema>;

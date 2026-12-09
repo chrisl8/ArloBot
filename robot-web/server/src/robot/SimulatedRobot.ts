@@ -1,10 +1,18 @@
 import { EventEmitter } from 'node:events';
-import type { SimulatorControls } from '@robot-web/shared';
+import {
+  compose,
+  inverse,
+  type Pose,
+  type SimulatorControls,
+} from '@robot-web/shared';
 import type { RobotAdapter, RobotEvents } from './RobotAdapter.ts';
+import { hasRoom, scanHouse } from './simulatedHouse.ts';
+import { SimulatedMap } from './SimulatedMap.ts';
 import type { StopFile } from './StopFile.ts';
 
 const TICK_MS = 100;
 const STOP_REPORT_MS = 1000;
+const MAP_REPORT_MS = 1000;
 const SERVICE_TIMEOUT_MS = 2000;
 /** The same as VELOCITY_COMMAND_TIMEOUT in propeller_node.py */
 const VELOCITY_COMMAND_TIMEOUT_MS = 500;
@@ -35,6 +43,7 @@ export class SimulatedRobot
     navigationSilent: false,
     batteryLow: false,
     obstacle: false,
+    lidarSilent: false,
   };
   #timer: NodeJS.Timeout | undefined;
   #latched = false;
@@ -42,6 +51,13 @@ export class SimulatedRobot
   #lastCommandTime = 0;
   #lastJoystickTime = 0;
   #lastStopReport = 0;
+  #lastMapReport = 0;
+  #watchingMap = false;
+  /** Where the robot really is in the house. */
+  #place: Pose = { x: 0, y: 0, heading: 0 };
+  /** Where the map begins in the house, which is where the robot was when ROS started. */
+  #mapPlace: Pose = this.#place;
+  #map = new SimulatedMap();
 
   constructor(stopFile: StopFile) {
     super();
@@ -103,7 +119,14 @@ export class SimulatedRobot
     this.#controls.navigating = false;
   }
 
+  watchMap(watching: boolean): void {
+    this.#watchingMap = watching;
+    this.#lastMapReport = 0;
+  }
+
   #startRos(): void {
+    this.#mapPlace = this.#place;
+    this.#map = new SimulatedMap();
     // Like propeller_node, start stopped if a stop was saved.
     this.#latched = this.#stopFile.exists();
     this.#halt();
@@ -133,6 +156,43 @@ export class SimulatedRobot
     this.emit('stopActive', this.#latched);
   }
 
+  /** Against a wall the wheels turn, but the robot stays where it is. */
+  #move(): void {
+    const seconds = TICK_MS / 1000;
+    const place = compose(this.#place, {
+      x: this.#speed.linear * seconds,
+      y: 0,
+      heading: this.#speed.angular * seconds,
+    });
+    this.#place = hasRoom(place)
+      ? place
+      : { ...this.#place, heading: place.heading };
+  }
+
+  /** What slam_toolbox does */
+  #useLidar(): void {
+    if (this.#controls.lidarSilent) {
+      return;
+    }
+    const position = compose(inverse(this.#mapPlace), this.#place);
+    this.emit('position', position);
+    const mapping = this.#map.needs(position);
+    if (!mapping && !this.#watchingMap) {
+      return;
+    }
+    const points = scanHouse(this.#place);
+    if (mapping) {
+      this.#map.add(position, points);
+    }
+    if (this.#watchingMap) {
+      this.emit('scan', { position, points });
+      if (Date.now() - this.#lastMapReport >= MAP_REPORT_MS) {
+        this.#lastMapReport = Date.now();
+        this.emit('map', this.#map.toGridMap());
+      }
+    }
+  }
+
   #tick(): void {
     const { ros, silent, driving, navigating, batteryLow, obstacle } =
       this.#controls;
@@ -147,6 +207,8 @@ export class SimulatedRobot
     if (Date.now() - this.#lastCommandTime > VELOCITY_COMMAND_TIMEOUT_MS) {
       this.#halt();
     }
+    this.#move();
+    this.#useLidar();
     this.emit('speed', { ...this.#speed });
     this.emit('status', {
       safe_to_proceed: !obstacle,

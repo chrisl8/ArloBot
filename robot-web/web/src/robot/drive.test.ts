@@ -33,6 +33,7 @@ describe('driveView', () => {
     stop: { requested: false, confirmed: false },
     status: null,
     speed: null,
+    position: null,
   };
 
   it('only allows driving when the robot says that it is not stopped', () => {
