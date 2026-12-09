@@ -13,6 +13,9 @@ import { StartRos } from './RosCard';
 
 const toDegrees = (radians: number) => Math.round((radians * 180) / Math.PI);
 
+/** Rounded first, because toFixed alone can give -0.0. */
+const metres = (value: number) => (Math.round(value * 10) / 10).toFixed(1);
+
 export function Map() {
   useWatchMap();
   const { connected, state } = useRobot();
@@ -75,7 +78,7 @@ export function Map() {
           className="whitespace-nowrap text-muted-foreground tabular-nums"
         >
           {position
-            ? `${position.x.toFixed(1)}, ${position.y.toFixed(1)} m, ${toDegrees(position.heading)}°`
+            ? `${metres(position.x)}, ${metres(position.y)} m, ${toDegrees(position.heading)}°`
             : '–'}
         </p>
       </div>
