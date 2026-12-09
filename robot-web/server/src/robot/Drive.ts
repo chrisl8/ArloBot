@@ -3,6 +3,7 @@ import {
   type CommandReply,
   type DriveCommand,
 } from '@robot-web/shared';
+import type { Navigation } from './Navigation.ts';
 import type { RobotAdapter } from './RobotAdapter.ts';
 import type { StateStore } from './StateStore.ts';
 
@@ -25,6 +26,7 @@ const refuse = (reason: string): CommandReply => ({ ok: false, reason });
 export class Drive {
   readonly #robot: RobotAdapter;
   readonly #state: StateStore;
+  readonly #navigation: Navigation;
   /**
    * Browsers whose joystick is held, and whether it may move the robot.
    * Once it may not, it has to be let go first.
@@ -35,17 +37,23 @@ export class Drive {
   #driver: string | undefined;
   #silenceTimer: NodeJS.Timeout | undefined;
 
-  constructor(robot: RobotAdapter, state: StateStore) {
+  constructor(robot: RobotAdapter, state: StateStore, navigation: Navigation) {
     this.#robot = robot;
     this.#state = state;
+    this.#navigation = navigation;
     state.on('change', () => {
-      if (!this.#ready()) {
+      if (!this.#state.canMove()) {
         for (const browser of this.#held.keys()) {
           this.#held.set(browser, false);
         }
         this.#halt();
       }
     });
+  }
+
+  /** Somebody is driving now. */
+  get active(): boolean {
+    return this.#driver !== undefined;
   }
 
   drive(browser: string, command: DriveCommand): CommandReply {
@@ -65,11 +73,11 @@ export class Drive {
 
     const allowed =
       this.#held.get(browser) ??
-      (this.#ready() &&
+      (this.#state.canMove() &&
         (this.#driver === undefined || this.#driver === browser));
     this.#held.set(browser, allowed);
     if (!allowed) {
-      if (!this.#ready()) {
+      if (!this.#state.canMove()) {
         return refuse('The robot is stopped or not answering');
       }
       return refuse(
@@ -92,9 +100,7 @@ export class Drive {
     if (this.#driver === undefined) {
       this.#driver = browser;
       // Otherwise Nav2 would take over again as soon as the joystick is let go.
-      this.#robot.cancelNavigation().catch((error: unknown) => {
-        console.error('Unable to cancel navigation:', error);
-      });
+      void this.#navigation.cancel();
     }
     this.#lastMoved.set(browser, time);
     clearTimeout(this.#silenceTimer);
@@ -114,12 +120,6 @@ export class Drive {
 
   close(): void {
     this.#halt();
-  }
-
-  /** Only drive a robot that says it is not stopped. */
-  #ready(): boolean {
-    const { rosConnected, stop } = this.#state.get();
-    return rosConnected && !stop.requested && stop.confirmed === false;
   }
 
   /** Sends a single zero. Repeating it would keep Nav2 from driving. */

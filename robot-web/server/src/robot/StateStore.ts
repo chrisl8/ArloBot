@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type {
   ArloStatus,
+  NavigationState,
   Pose,
   RobotState,
   Ros,
@@ -21,6 +22,7 @@ const STOP_TIMEOUT_MS = 4000;
 export class StateStore extends EventEmitter<{ change: [] }> {
   #rosConnected = false;
   #stopRequested = false;
+  #navigation: NavigationState | null = null;
   #ros: Ros = { status: null, log: [] };
   readonly #simulated: boolean;
   readonly #changed = () => this.emit('change');
@@ -58,6 +60,20 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     this.#changed();
   }
 
+  setNavigation(navigation: NavigationState | null): void {
+    this.#navigation = navigation;
+    this.#changed();
+  }
+
+  /** Only move a robot that says it is not stopped. */
+  canMove(): boolean {
+    return (
+      this.#rosConnected &&
+      !this.#stopRequested &&
+      this.#stopConfirmed.value === false
+    );
+  }
+
   get(): RobotState {
     return {
       time: performance.now(), // Unlike the date, this never jumps
@@ -71,6 +87,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
       status: this.#status.value,
       speed: this.#speed.value,
       position: this.#position.value,
+      navigation: this.#navigation,
     };
   }
 

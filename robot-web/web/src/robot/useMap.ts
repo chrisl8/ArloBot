@@ -2,27 +2,43 @@ import { useEffect } from 'react';
 import {
   gridMapSchema,
   lidarScanSchema,
+  pathSchema,
   type GridMap,
   type LidarScan,
+  type Path,
 } from '@robot-web/shared';
 import { create } from 'zustand';
-import { socket } from './useRobot';
+import { request, socket, type MapCommand } from './useRobot';
 
-/** Both are null while unknown. */
-interface MapStore {
+/** All of these are null while unknown. */
+interface MapData {
   map: GridMap | null;
   scan: LidarScan | null;
+  path: Path | null;
 }
 
-const nothing: MapStore = { map: null, scan: null };
+interface MapStore extends MapData {
+  pending: boolean;
+  /** What went wrong with the last command. */
+  problem: string | null;
+}
 
-export const useMap = create<MapStore>(() => nothing);
+const nothing: MapData = { map: null, scan: null, path: null };
+
+export const useMap = create<MapStore>(() => ({
+  ...nothing,
+  pending: false,
+  problem: null,
+}));
 
 socket.on('map', (raw) => {
   useMap.setState({ map: gridMapSchema.nullable().catch(null).parse(raw) });
 });
 socket.on('scan', (raw) => {
   useMap.setState({ scan: lidarScanSchema.nullable().catch(null).parse(raw) });
+});
+socket.on('path', (raw) => {
+  useMap.setState({ path: pathSchema.nullable().catch(null).parse(raw) });
 });
 socket.on('disconnect', () => useMap.setState(nothing));
 
@@ -42,4 +58,23 @@ export function useWatchMap(): void {
       useMap.setState(nothing);
     };
   }, []);
+}
+
+/** The reply only says that it was accepted. The state shows how it is going. */
+export async function sendMapCommand(command: MapCommand): Promise<boolean> {
+  // Socket.io would keep this and send it on reconnecting, when it may no longer be wanted.
+  if (!socket.connected) {
+    return false;
+  }
+  // Cancel must not wait for the reply to another command.
+  if (command.type !== 'cancelNavigation' && useMap.getState().pending) {
+    return false;
+  }
+  useMap.setState({ pending: true, problem: null });
+  const reply = await request(command);
+  useMap.setState({
+    pending: false,
+    problem: (reply.ok ? reply.warning : reply.reason) ?? null,
+  });
+  return reply.ok;
 }

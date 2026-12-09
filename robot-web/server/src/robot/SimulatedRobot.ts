@@ -2,11 +2,18 @@ import { EventEmitter } from 'node:events';
 import {
   compose,
   inverse,
+  normalizeAngle,
   type Pose,
+  type Speed,
   type SimulatorControls,
 } from '@robot-web/shared';
-import type { RobotAdapter, RobotEvents } from './RobotAdapter.ts';
-import { hasRoom, scanHouse } from './simulatedHouse.ts';
+import type {
+  NavigationProgress,
+  NavigationResult,
+  RobotAdapter,
+  RobotEvents,
+} from './RobotAdapter.ts';
+import { hasRoom, planPath, scanHouse } from './simulatedHouse.ts';
 import { SimulatedMap } from './SimulatedMap.ts';
 import type { StopFile } from './StopFile.ts';
 
@@ -19,6 +26,23 @@ const VELOCITY_COMMAND_TIMEOUT_MS = 500;
 /** How long twist_mux prefers the web joystick over Nav2 after its last command. */
 const JOYSTICK_TIMEOUT_MS = 500;
 const DRIVE_SPEED = 0.3;
+const TURN_SPEED = 1;
+const PLAN_MS = 300;
+const PATH_REPORT_MS = 1000;
+/** How close to the goal counts as there, in metres and radians. */
+const GOAL_TOLERANCE = 0.1;
+/** The robot steers for the point of the path that is this far ahead. */
+const LOOKAHEAD = 0.3;
+
+/** A goal that was set on the page, with places in the house. */
+interface Trip {
+  goal: Pose;
+  path: Pose[];
+  progress: NavigationProgress;
+  finish: (result: NavigationResult) => void;
+}
+
+const distanceBetween = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.y - b.y);
 
 const noAnswer = () =>
   new Promise<never>((_resolve, reject) => {
@@ -41,6 +65,7 @@ export class SimulatedRobot
     silent: false,
     ignoreStop: false,
     navigationSilent: false,
+    noPath: false,
     batteryLow: false,
     obstacle: false,
     lidarSilent: false,
@@ -52,6 +77,9 @@ export class SimulatedRobot
   #lastJoystickTime = 0;
   #lastStopReport = 0;
   #lastMapReport = 0;
+  #lastPathReport = 0;
+  #trip: Trip | undefined;
+  #reportedNavigating = false;
   #watchingMap = false;
   /** Where the robot really is in the house. */
   #place: Pose = { x: 0, y: 0, heading: 0 };
@@ -84,10 +112,13 @@ export class SimulatedRobot
     if (rosWasRunning && !this.#controls.ros) {
       this.#halt();
       this.#controls.navigating = false;
+      this.#endTrip({ status: 'failed', reason: 'ROS has stopped' });
+      this.#reportNavigating();
       this.emit('connection', false);
     } else if (!rosWasRunning && this.#controls.ros) {
       this.#startRos();
     }
+    this.#reportNavigating();
   }
 
   drive(linear: number, angular: number): void {
@@ -117,6 +148,42 @@ export class SimulatedRobot
       return noAnswer();
     }
     this.#controls.navigating = false;
+    this.#endTrip({ status: 'cancelled' });
+    this.#reportNavigating();
+  }
+
+  async navigate(
+    goal: Pose,
+    progress: NavigationProgress,
+  ): Promise<NavigationResult> {
+    if (!this.#controls.ros) {
+      throw new Error('ROS is not running');
+    }
+    if (this.#controls.navigationSilent) {
+      return noAnswer();
+    }
+    const houseGoal = compose(this.#mapPlace, goal);
+    await new Promise((resolve) => setTimeout(resolve, PLAN_MS));
+    if (!this.#controls.ros) {
+      throw new Error('ROS has stopped');
+    }
+    return new Promise((finish) => {
+      this.#trip = { goal: houseGoal, path: [], progress, finish };
+      this.#lastPathReport = 0;
+      progress.accepted();
+      const path = this.#controls.noPath
+        ? undefined
+        : planPath(this.#place, houseGoal);
+      if (!path) {
+        this.#endTrip({
+          status: 'failed',
+          reason: 'There is no way to get there',
+        });
+      } else if (this.#trip) {
+        this.#trip.path = path;
+      }
+      this.#reportNavigating();
+    });
   }
 
   watchMap(watching: boolean): void {
@@ -135,6 +202,70 @@ export class SimulatedRobot
     if (!this.#controls.silent) {
       this.#reportStop();
     }
+  }
+
+  #endTrip(result: NavigationResult): void {
+    const trip = this.#trip;
+    this.#trip = undefined;
+    if (trip) {
+      this.#halt();
+      trip.finish(result);
+    }
+  }
+
+  #reportNavigating(): void {
+    const navigating = this.#controls.navigating || this.#trip !== undefined;
+    if (navigating !== this.#reportedNavigating) {
+      this.#reportedNavigating = navigating;
+      this.emit('navigating', navigating);
+    }
+  }
+
+  /** What Nav2 does. Returns the speed that it asks for. */
+  #followPath({ goal, path, progress }: Trip): Speed {
+    const place = this.#place;
+    const toMapPose = (pose: Pose) => compose(inverse(this.#mapPlace), pose);
+    const left = distanceBetween(place, goal);
+    if (path.length <= 1 && left < GOAL_TOLERANCE) {
+      const turn = normalizeAngle(goal.heading - place.heading);
+      if (Math.abs(turn) < GOAL_TOLERANCE) {
+        this.#endTrip({ status: 'arrived' });
+        this.#reportNavigating();
+        return { linear: 0, angular: 0 };
+      }
+      return { linear: 0, angular: Math.sign(turn) * TURN_SPEED };
+    }
+    while (path[0] && path.length > 1) {
+      if (distanceBetween(place, path[0]) > LOOKAHEAD) {
+        break;
+      }
+      path.shift();
+    }
+    let length = 0;
+    let previous = place;
+    for (const point of path) {
+      length += distanceBetween(previous, point);
+      previous = point;
+    }
+    progress.distance(length);
+    if (
+      this.#watchingMap &&
+      Date.now() - this.#lastPathReport >= PATH_REPORT_MS
+    ) {
+      this.#lastPathReport = Date.now();
+      this.emit(
+        'path',
+        [place, ...path].map(toMapPose).flatMap(({ x, y }) => [x, y]),
+      );
+    }
+    const target = path[0] ?? goal;
+    const turn = normalizeAngle(
+      Math.atan2(target.y - place.y, target.x - place.x) - place.heading,
+    );
+    return {
+      linear: Math.abs(turn) > 0.5 ? 0 : Math.min(DRIVE_SPEED, left * 2),
+      angular: Math.max(-TURN_SPEED, Math.min(TURN_SPEED, turn * 3)),
+    };
   }
 
   /** What propeller_node does with /cmd_vel */
@@ -203,6 +334,9 @@ export class SimulatedRobot
       Date.now() - this.#lastJoystickTime < JOYSTICK_TIMEOUT_MS;
     if ((driving || navigating) && !joystickActive) {
       this.#handleVelocity(DRIVE_SPEED, 0);
+    } else if (this.#trip && !joystickActive) {
+      const { linear, angular } = this.#followPath(this.#trip);
+      this.#handleVelocity(linear, angular);
     }
     if (Date.now() - this.#lastCommandTime > VELOCITY_COMMAND_TIMEOUT_MS) {
       this.#halt();

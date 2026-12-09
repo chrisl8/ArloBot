@@ -1,7 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { arloStatusSchema } from '@robot-web/shared';
 import { z } from 'zod';
-import type { RobotAdapter, RobotEvents } from './RobotAdapter.ts';
+import type {
+  NavigationResult,
+  RobotAdapter,
+  RobotEvents,
+} from './RobotAdapter.ts';
 
 const SERVICE_TIMEOUT_MS = 2000;
 const CONNECTION_CHECK_MS = 500;
@@ -160,6 +164,10 @@ export class RosRobot
       },
       { timeout: SERVICE_TIMEOUT_MS },
     );
+  }
+
+  navigate(): Promise<NavigationResult> {
+    return Promise.reject(new Error('not available yet'));
   }
 
   watchMap(): void {

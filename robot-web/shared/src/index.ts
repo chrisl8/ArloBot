@@ -73,6 +73,10 @@ export const lidarScanSchema = z.object({
 });
 export type LidarScan = z.infer<typeof lidarScanSchema>;
 
+/** The planned way to the goal: x and y of each point in turn. */
+export const pathSchema = z.array(z.number());
+export type Path = z.infer<typeof pathSchema>;
+
 export const rosSchema = z.object({
   status: z
     .enum([
@@ -94,6 +98,30 @@ export const rosSchema = z.object({
 });
 export type Ros = z.infer<typeof rosSchema>;
 
+export const navigationSchema = z.object({
+  /** Null if it was not set here, so that we don't know it. */
+  goal: poseSchema.nullable(),
+  status: z.enum([
+    /** Nav2 has not accepted the goal yet. */
+    'starting',
+    'going',
+    'cancelling',
+    'arrived',
+    'cancelled',
+    'failed',
+  ]),
+  /** What is left of the way, in metres. */
+  distance: z.number().nullable(),
+  /** Why it failed. */
+  reason: z.string().nullable(),
+});
+export type NavigationState = z.infer<typeof navigationSchema>;
+
+/** The robot is on its way, or may be. */
+export const isNavigating = (navigation: NavigationState | null): boolean =>
+  navigation !== null &&
+  ['starting', 'going', 'cancelling'].includes(navigation.status);
+
 /** In all of this, null means "unknown": the robot is not reporting it right now. */
 export const robotStateSchema = z.object({
   /** When the server sent this, in ms by its own clock. Drive commands return it. */
@@ -113,6 +141,8 @@ export const robotStateSchema = z.object({
   speed: speedSchema.nullable(),
   /** Where the robot is on the map. */
   position: poseSchema.nullable(),
+  /** The trip that is going on, or how the last one ended. */
+  navigation: navigationSchema.nullable(),
 });
 export type RobotState = z.infer<typeof robotStateSchema>;
 
@@ -137,12 +167,23 @@ export const driveCommandSchema = z.strictObject({
 });
 export type DriveCommand = z.infer<typeof driveCommandSchema>;
 
+/** Go to a place on the map. */
+export const navigateCommandSchema = z.strictObject({
+  type: z.literal('navigate'),
+  goal: poseSchema,
+  /** The time of the newest state that the browser has. */
+  stateTime: z.number(),
+});
+export type NavigateCommand = z.infer<typeof navigateCommandSchema>;
+
 export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('stop') }),
   z.strictObject({ type: z.literal('resume') }),
   z.strictObject({ type: z.literal('startRos') }),
   z.strictObject({ type: z.literal('stopRos') }),
   driveCommandSchema,
+  navigateCommandSchema,
+  z.strictObject({ type: z.literal('cancelNavigation') }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 
@@ -159,9 +200,10 @@ export type CommandReply = z.infer<typeof commandReplySchema>;
 /** Socket.io events. Payloads are unknown on arrival, so that they must be parsed. */
 export interface ServerToClientEvents {
   state: (state: unknown) => void;
-  /** These two are only sent to browsers that show the map. Null means unknown. */
+  /** The rest is only sent to browsers that show the map. Null means unknown. */
   map: (map: unknown) => void;
   scan: (scan: unknown) => void;
+  path: (path: unknown) => void;
 }
 export interface ClientToServerEvents {
   command: (command: unknown, reply: (reply: unknown) => void) => void;
@@ -173,7 +215,7 @@ export interface ClientToServerEvents {
 export const simulatorControlsSchema = z.strictObject({
   /** Somebody is holding a joystick forward. */
   driving: z.boolean(),
-  /** Nav2 is driving to a goal. */
+  /** Nav2 is driving to a goal that was not set on the page. */
   navigating: z.boolean(),
   /** ROS is running. */
   ros: z.boolean(),
@@ -187,6 +229,8 @@ export const simulatorControlsSchema = z.strictObject({
   ignoreStop: z.boolean(),
   /** Nav2 does not answer. */
   navigationSilent: z.boolean(),
+  /** Nav2 finds no way to any goal. */
+  noPath: z.boolean(),
   batteryLow: z.boolean(),
   /** The sensors see something in front of the robot. */
   obstacle: z.boolean(),

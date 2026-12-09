@@ -1,4 +1,4 @@
-import type { GridMap } from '@robot-web/shared';
+import type { GridMap, Pose } from '@robot-web/shared';
 
 export interface Point {
   x: number;
@@ -74,5 +74,16 @@ export function moveView(
       x: held.x - (to.x - size.width / 2) / scale,
       y: held.y + (to.y - size.height / 2) / scale,
     },
+  };
+}
+
+const HANDLE_DISTANCE = 48;
+
+/** The end of a marker's arrow on the canvas, which turns it. */
+export function markerHandle(view: View, size: Size, marker: Pose): Point {
+  const { x, y } = toCanvas(view, size, marker);
+  return {
+    x: x + HANDLE_DISTANCE * Math.cos(marker.heading),
+    y: y - HANDLE_DISTANCE * Math.sin(marker.heading),
   };
 }

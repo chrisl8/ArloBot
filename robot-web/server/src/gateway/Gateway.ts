@@ -10,6 +10,7 @@ import { Server } from 'socket.io';
 import type { Drive } from '../robot/Drive.ts';
 import type { EmergencyStop } from '../robot/EmergencyStop.ts';
 import type { MapFeed } from '../robot/MapFeed.ts';
+import type { Navigation } from '../robot/Navigation.ts';
 import type { RosControl } from '../robot/RosControl.ts';
 import type { StateStore } from '../robot/StateStore.ts';
 
@@ -33,6 +34,7 @@ export class Gateway {
   readonly #io: Server<ClientToServerEvents, ServerToClientEvents>;
   readonly #emergencyStop: EmergencyStop;
   readonly #drive: Drive;
+  readonly #navigation: Navigation;
   readonly #rosControl: RosControl;
   readonly #sendTimer: NodeJS.Timeout;
 
@@ -42,10 +44,12 @@ export class Gateway {
     mapFeed: MapFeed,
     emergencyStop: EmergencyStop,
     drive: Drive,
+    navigation: Navigation,
     rosControl: RosControl,
   ) {
     this.#emergencyStop = emergencyStop;
     this.#drive = drive;
+    this.#navigation = navigation;
     this.#rosControl = rosControl;
     this.#io = new Server(http, {
       serveClient: false,
@@ -74,6 +78,7 @@ export class Gateway {
           void socket.join(MAP_ROOM);
           socket.emit('map', mapFeed.map);
           socket.emit('scan', mapFeed.scan);
+          socket.emit('path', mapFeed.path);
         } else {
           void socket.leave(MAP_ROOM);
         }
@@ -84,6 +89,7 @@ export class Gateway {
         mapFeed.watch(socket.id, false);
       });
     });
+    mapFeed.on('path', (path) => this.#io.to(MAP_ROOM).emit('path', path));
     mapFeed.on('map', (map) => this.#io.to(MAP_ROOM).emit('map', map));
     mapFeed.on('scan', (scan) => {
       const browsers = this.#io.to(MAP_ROOM);
@@ -130,6 +136,10 @@ export class Gateway {
         return this.#rosControl.stop();
       case 'drive':
         return this.#drive.drive(browser, command);
+      case 'navigate':
+        return this.#navigation.go(command);
+      case 'cancelNavigation':
+        return this.#navigation.cancel();
     }
   }
 }

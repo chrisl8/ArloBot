@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events';
-import type { GridMap, LidarScan } from '@robot-web/shared';
+import type { GridMap, LidarScan, Path } from '@robot-web/shared';
 import { FreshValue } from './FreshValue.ts';
 import type { RobotAdapter } from './RobotAdapter.ts';
 
 /** slam_toolbox sends the map every 5 seconds. */
 const MAP_TIMEOUT_MS = 15_000;
 const SCAN_TIMEOUT_MS = 2000;
+/** Nav2 plans again every second. */
+const PATH_TIMEOUT_MS = 5000;
 const MIN_SCAN_INTERVAL_MS = 190;
 
 const sameMap = (a: GridMap, b: GridMap) =>
@@ -26,6 +28,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 export class MapFeed extends EventEmitter<{
   map: [map: GridMap | null];
   scan: [scan: LidarScan | null];
+  path: [path: Path | null];
 }> {
   readonly #robot: RobotAdapter;
   readonly #browsers = new Set<string>();
@@ -39,6 +42,10 @@ export class MapFeed extends EventEmitter<{
   });
   readonly #scan = new FreshValue<LidarScan>(SCAN_TIMEOUT_MS, () =>
     this.emit('scan', this.#scan.value),
+  );
+
+  readonly #path = new FreshValue<Path>(PATH_TIMEOUT_MS, () =>
+    this.emit('path', this.#path.value),
   );
 
   constructor(robot: RobotAdapter) {
@@ -60,6 +67,16 @@ export class MapFeed extends EventEmitter<{
         this.#scan.set({ position, points: points.map(round) });
       }
     });
+    robot.on('path', (path) => {
+      if (this.#browsers.size > 0) {
+        this.#path.set(path.map(round));
+      }
+    });
+    robot.on('navigating', (active) => {
+      if (!active) {
+        this.#path.clear();
+      }
+    });
     robot.on('connection', (connected) => {
       if (!connected) {
         this.#clear();
@@ -73,6 +90,10 @@ export class MapFeed extends EventEmitter<{
 
   get scan(): LidarScan | null {
     return this.#scan.value;
+  }
+
+  get path(): Path | null {
+    return this.#path.value;
   }
 
   watch(browser: string, watching: boolean): void {
@@ -99,5 +120,6 @@ export class MapFeed extends EventEmitter<{
   #clear(): void {
     this.#map.clear();
     this.#scan.clear();
+    this.#path.clear();
   }
 }

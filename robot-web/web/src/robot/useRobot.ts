@@ -17,6 +17,10 @@ const DRIVE_REPLY_TIMEOUT_MS = 1000;
 /** The others are separate, so that they can't hide what happened to a STOP. */
 type ButtonCommand = Extract<Command, { type: 'stop' | 'resume' }>;
 type RosCommand = Extract<Command, { type: 'startRos' | 'stopRos' }>;
+export type MapCommand = Extract<
+  Command,
+  { type: 'navigate' | 'cancelNavigation' }
+>;
 
 interface RobotStore {
   connected: boolean;
@@ -76,16 +80,15 @@ socket.on('state', (raw) => {
   }));
 });
 
-async function request(command: ButtonCommand | RosCommand) {
+export async function request(
+  command: ButtonCommand | RosCommand | MapCommand,
+): Promise<CommandReply> {
   try {
     return commandReplySchema.parse(
       await socket.timeout(REPLY_TIMEOUT_MS).emitWithAck('command', command),
     );
   } catch {
-    return {
-      ok: false,
-      reason: 'No reply from the server',
-    } satisfies CommandReply;
+    return { ok: false, reason: 'No reply from the server' };
   }
 }
 

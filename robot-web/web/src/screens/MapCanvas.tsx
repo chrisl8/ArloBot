@@ -4,6 +4,7 @@ import {
   UNKNOWN_CELL,
   type GridMap,
   type LidarScan,
+  type Path,
   type Pose,
 } from '@robot-web/shared';
 import { LocateFixed, Maximize } from 'lucide-react';
@@ -11,7 +12,9 @@ import { Button } from '@/components/ui/button';
 import {
   fitMap,
   moveView,
+  markerHandle,
   toCanvas,
+  toMap,
   type Point,
   type Size,
   type View,
@@ -20,6 +23,10 @@ import {
 /** In metres, about the size of the real one. */
 const ROBOT_RADIUS = 0.23;
 const MIN_ROBOT_PIXELS = 9;
+/** A finger is not exact. */
+const TOUCH_RADIUS = 26;
+/** Moving further than this is not a tap. */
+const TAP_DISTANCE = 8;
 
 /** One pixel for each cell. */
 function drawCells(map: GridMap): HTMLCanvasElement {
@@ -50,16 +57,47 @@ function drawCells(map: GridMap): HTMLCanvasElement {
 
 interface Drawing {
   map: GridMap | null;
-  cells: HTMLCanvasElement | null;
   scan: LidarScan | null;
+  path: Path | null;
   position: Pose | null;
+  /** Where the robot is going. */
+  goal: Pose | null;
+  /** The chosen place, which can be dragged and turned. */
+  marker: Pose | null;
+}
+
+function drawMarker(
+  context: CanvasRenderingContext2D,
+  place: Point,
+  handle: Point | null,
+  color: string,
+): void {
+  context.strokeStyle = color;
+  context.fillStyle = color;
+  context.lineWidth = 3;
+  if (handle) {
+    context.beginPath();
+    context.moveTo(place.x, place.y);
+    context.lineTo(handle.x, handle.y);
+    context.stroke();
+    context.beginPath();
+    context.arc(handle.x, handle.y, 8, 0, 2 * Math.PI);
+    context.fill();
+  }
+  context.beginPath();
+  context.arc(place.x, place.y, 11, 0, 2 * Math.PI);
+  context.stroke();
+  context.beginPath();
+  context.arc(place.x, place.y, 4, 0, 2 * Math.PI);
+  context.fill();
 }
 
 function draw(
   canvas: HTMLCanvasElement,
   size: Size,
   view: View,
-  { map, cells, scan, position }: Drawing,
+  cells: HTMLCanvasElement | null,
+  { map, scan, path, position, goal, marker }: Drawing,
 ): void {
   const context = canvas.getContext('2d');
   if (!context) {
@@ -102,6 +140,23 @@ function draw(
     }
   }
 
+  if (path) {
+    context.strokeStyle = color('--ok');
+    context.lineWidth = 3;
+    context.beginPath();
+    for (let i = 0; i + 1 < path.length; i += 2) {
+      const point = toCanvas(view, size, {
+        x: path[i] ?? 0,
+        y: path[i + 1] ?? 0,
+      });
+      context.lineTo(point.x, point.y);
+    }
+    context.stroke();
+  }
+  if (goal) {
+    drawMarker(context, toCanvas(view, size, goal), null, color('--ok'));
+  }
+
   if (position) {
     const { x, y } = toCanvas(view, size, position);
     const radius = Math.max(ROBOT_RADIUS * view.scale, MIN_ROBOT_PIXELS);
@@ -121,6 +176,15 @@ function draw(
     context.fill();
     context.restore();
   }
+
+  if (marker) {
+    drawMarker(
+      context,
+      toCanvas(view, size, marker),
+      markerHandle(view, size, marker),
+      color('--foreground'),
+    );
+  }
 }
 
 const middle = (points: Point[]): Point => ({
@@ -131,22 +195,26 @@ const middle = (points: Point[]): Point => ({
 const spread = ([a, b]: Point[]) =>
   a && b ? Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) : 1;
 
-/** Drag to move, and pinch or scroll to zoom. */
+/** Drag to move, pinch or scroll to zoom, and tap to choose a place. */
 export function MapCanvas({
-  map,
-  scan,
-  position,
-}: {
-  map: GridMap | null;
-  scan: LidarScan | null;
-  position: Pose | null;
+  onTap,
+  onMarker,
+  ...drawing
+}: Drawing & {
+  onTap: (point: Point) => void;
+  /** The marker was dragged or turned. */
+  onMarker: (marker: Pose) => void;
 }) {
+  const { map, position, marker } = drawing;
   const canvas = useRef<HTMLCanvasElement>(null);
   const cells = useRef<{ map: GridMap; canvas: HTMLCanvasElement }>(null);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   /** Null shows the whole map, also while it grows. */
   const [chosenView, setChosenView] = useState<View | null>(null);
   const fingers = useRef(new Map<number, Point>());
+  const dragging = useRef<'view' | 'marker' | 'handle'>('view');
+  /** Where a touch began, as long as it can still be a tap. */
+  const tap = useRef<Point>(null);
   const view = chosenView ?? fitMap(map, size);
 
   const change = (from: Point, to: Point, zoom?: number) =>
@@ -192,12 +260,7 @@ export function MapCanvas({
     } else if (cells.current?.map !== map) {
       cells.current = { map, canvas: drawCells(map) };
     }
-    draw(canvas.current, size, view, {
-      map,
-      cells: cells.current?.canvas ?? null,
-      scan,
-      position,
-    });
+    draw(canvas.current, size, view, cells.current?.canvas ?? null, drawing);
   });
 
   const locate = (event: PointerEvent): Point => {
@@ -218,19 +281,60 @@ export function MapCanvas({
         onPointerDown={(event) => {
           if (event.button === 0 && fingers.current.size < 2) {
             event.currentTarget.setPointerCapture(event.pointerId);
-            fingers.current.set(event.pointerId, locate(event));
+            const point = locate(event);
+            const near = (other: Point) =>
+              Math.hypot(point.x - other.x, point.y - other.y) < TOUCH_RADIUS;
+            fingers.current.set(event.pointerId, point);
+            dragging.current = 'view';
+            tap.current = null;
+            if (fingers.current.size === 1) {
+              if (marker && near(markerHandle(view, size, marker))) {
+                dragging.current = 'handle';
+              } else if (marker && near(toCanvas(view, size, marker))) {
+                dragging.current = 'marker';
+              } else {
+                tap.current = point;
+              }
+            }
           }
         }}
         onPointerMove={(event) => {
           if (!fingers.current.has(event.pointerId)) {
             return;
           }
+          const point = locate(event);
+          const start = tap.current;
+          if (
+            start &&
+            Math.hypot(point.x - start.x, point.y - start.y) < TAP_DISTANCE
+          ) {
+            return;
+          }
+          tap.current = null;
           const before = [...fingers.current.values()];
-          fingers.current.set(event.pointerId, locate(event));
+          fingers.current.set(event.pointerId, point);
+          if (marker && dragging.current !== 'view') {
+            const { x, y } = toMap(view, size, point);
+            onMarker(
+              dragging.current === 'marker'
+                ? { ...marker, x, y }
+                : {
+                    ...marker,
+                    heading: Math.atan2(y - marker.y, x - marker.x),
+                  },
+            );
+            return;
+          }
           const after = [...fingers.current.values()];
           change(middle(before), middle(after), spread(after) / spread(before));
         }}
-        onPointerUp={release}
+        onPointerUp={(event) => {
+          if (tap.current && fingers.current.has(event.pointerId)) {
+            onTap(toMap(view, size, tap.current));
+          }
+          tap.current = null;
+          release(event);
+        }}
         onPointerCancel={release}
         onLostPointerCapture={release}
       />

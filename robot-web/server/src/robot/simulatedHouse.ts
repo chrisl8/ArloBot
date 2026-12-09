@@ -40,8 +40,8 @@ function distanceToWall({ x, y }: Pose, [x1, y1, x2, y2]: Wall): number {
 }
 
 /** Whether the robot fits there. */
-export const hasRoom = (place: Pose): boolean =>
-  walls.every((wall) => distanceToWall(place, wall) > ROBOT_RADIUS);
+export const hasRoom = (place: Pose, margin = 0): boolean =>
+  walls.every((wall) => distanceToWall(place, wall) > ROBOT_RADIUS + margin);
 
 /** How far a beam from there goes. */
 function castRay({ x, y, heading }: Pose): number {
@@ -75,4 +75,70 @@ export function scanHouse(place: Pose): number[] {
     }
   }
   return points;
+}
+
+const STEP = 0.1;
+const COLUMNS = 101;
+const ROWS = 81;
+const PLAN_MARGIN = 0.07;
+const toPlace = (index: number): Pose => ({
+  x: (index % COLUMNS) * STEP - 1,
+  y: Math.floor(index / COLUMNS) * STEP - 4,
+  heading: 0,
+});
+const isFree = Array.from({ length: COLUMNS * ROWS }, (_, index) =>
+  hasRoom(toPlace(index), PLAN_MARGIN),
+);
+
+function nearestFree({ x, y }: Pose): number | undefined {
+  let nearest: number | undefined;
+  let shortest = 0.3;
+  isFree.forEach((free, index) => {
+    const place = toPlace(index);
+    const distance = Math.hypot(place.x - x, place.y - y);
+    if (free && distance < shortest) {
+      shortest = distance;
+      nearest = index;
+    }
+  });
+  return nearest;
+}
+
+/** The places on the way, or undefined if there is no way. */
+export function planPath(from: Pose, to: Pose): Pose[] | undefined {
+  const start = nearestFree(from);
+  // Searched backwards, so that the steps can be followed forwards.
+  const end = nearestFree(to);
+  if (start === undefined || end === undefined || !hasRoom(to)) {
+    return undefined;
+  }
+  const next = new Map<number, number>([[end, end]]);
+  const queue = [end];
+  for (const index of queue) {
+    if (index === start) {
+      break;
+    }
+    const neighbors = [1, -1, COLUMNS, -COLUMNS].flatMap((step) =>
+      Math.abs(step) === 1 ? [step] : [step, step + 1, step - 1],
+    );
+    for (const step of neighbors) {
+      const neighbor = index + step;
+      // Cells at the edge are never free, so this can't wrap around.
+      if (isFree[neighbor] && !next.has(neighbor)) {
+        next.set(neighbor, index);
+        queue.push(neighbor);
+      }
+    }
+  }
+  const path: Pose[] = [];
+  let index = start;
+  while (index !== end) {
+    const following = next.get(index);
+    if (following === undefined) {
+      return undefined;
+    }
+    path.push(toPlace(index));
+    index = following;
+  }
+  return [...path, to];
 }

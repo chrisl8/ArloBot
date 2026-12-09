@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Drive } from './Drive.ts';
 import { EmergencyStop } from './EmergencyStop.ts';
+import { Navigation } from './Navigation.ts';
 import { SimulatedRobot } from './SimulatedRobot.ts';
 import { StateStore } from './StateStore.ts';
 import { StopFile } from './StopFile.ts';
@@ -39,7 +40,11 @@ beforeEach(async () => {
   robot = new SimulatedRobot(file);
   state = new StateStore(robot);
   emergencyStop = new EmergencyStop(robot, state, file);
-  drive = new Drive(robot, state);
+  drive = new Drive(
+    robot,
+    state,
+    new Navigation(robot, state, () => drive.active),
+  );
   robot.start();
   await wait(1000);
 });

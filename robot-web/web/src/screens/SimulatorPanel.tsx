@@ -15,6 +15,7 @@ const labels: Record<keyof SimulatorControls, string> = {
   silent: 'Robot stops answering',
   ignoreStop: 'Robot ignores STOP',
   navigationSilent: 'Nav2 stops answering',
+  noPath: 'Nav2 finds no way',
   batteryLow: 'Battery low',
   obstacle: 'Obstacle ahead',
   lidarSilent: 'Lidar stops',

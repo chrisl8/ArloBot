@@ -18,6 +18,7 @@ const view = (
       status: null,
       speed: null,
       position: null,
+      navigation: null,
     },
     ...input,
   });
