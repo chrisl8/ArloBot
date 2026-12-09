@@ -1,12 +1,15 @@
 import os
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import EmitEvent, IncludeLaunchDescription, RegisterEventHandler
+from launch.events import matches_action
 from launch.launch_description_sources import PythonLaunchDescriptionSource, AnyLaunchDescriptionSource
-from launch.substitutions import TextSubstitution, EnvironmentVariable, PathJoinSubstitution
-from launch_ros.actions import Node, SetRemap, SetParametersFromFile, ComposableNodeContainer
+from launch.substitutions import TextSubstitution, EnvironmentVariable
+from launch_ros.actions import LifecycleNode, Node, SetRemap, SetParametersFromFile, ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
-from launch_ros.substitutions import FindPackageShare
+from launch_ros.event_handlers import OnStateTransition
+from launch_ros.events.lifecycle import ChangeState
 from ament_index_python.packages import get_package_share_directory
+from lifecycle_msgs.msg import Transition
 
 
 # This launch file, and its child propeller_node_launch.py require many environment variables to be set.
@@ -80,6 +83,21 @@ def generate_launch_description():
             get_package_share_directory('teleop_twist_joy'), 'config', '')),
         'xbox', TextSubstitution(text='.config.yaml')
     ]
+
+    # This slam_toolbox program starts by making a map, and can be switched to only using one with
+    # the service /slam_toolbox/set_localization_mode. async_slam_toolbox_node can't do that.
+    # slam_toolbox has no launch file for it, so this does what its online_async_launch.py does.
+    slam_toolbox = LifecycleNode(
+        package='slam_toolbox',
+        executable='map_and_localization_slam_toolbox_node',
+        name='slam_toolbox',
+        namespace='',
+        output='screen',
+        parameters=[
+            os.path.join(get_package_share_directory('arlobot_ros'), 'param', 'mapper_params_online_async.yaml'),
+            {'use_lifecycle_manager': False, 'use_sim_time': False},
+        ],
+    )
 
     return LaunchDescription([
         # Websocket bridge for web interface with Robot.
@@ -195,22 +213,21 @@ def generate_launch_description():
         ),
 
         # SLAM via slam_toolbox
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource([
-                PathJoinSubstitution([
-                    FindPackageShare('slam_toolbox'),
-                    'launch',
-                    'online_async_launch.py'
-                ])
-            ]),
-            launch_arguments={
-                'slam_params_file': PathJoinSubstitution([
-                    FindPackageShare('arlobot_ros'),
-                    'param',
-                    'mapper_params_online_async.yaml'
-                ])
-            }.items()
-        ),
+        slam_toolbox,
+        # It is a lifecycle node, so it does nothing until it is configured and then activated.
+        RegisterEventHandler(OnStateTransition(
+            target_lifecycle_node=slam_toolbox,
+            start_state='configuring',
+            goal_state='inactive',
+            entities=[EmitEvent(event=ChangeState(
+                lifecycle_node_matcher=matches_action(slam_toolbox),
+                transition_id=Transition.TRANSITION_ACTIVATE,
+            ))],
+        )),
+        EmitEvent(event=ChangeState(
+            lifecycle_node_matcher=matches_action(slam_toolbox),
+            transition_id=Transition.TRANSITION_CONFIGURE,
+        )),
     ])
 
 
