@@ -72,12 +72,12 @@ export const sensorLayout: SensorLayout = sensorLayoutSchema.parse({
   ],
   floor: ['Floor 1', 'Floor 2', 'Floor 3', 'Floor 4'],
   buttons: ['Button 1', 'Button 2', 'Button 3', 'Button 4'],
-  // ROSInterfaceForArloBot.c sets all but the fourth.
+  // ROSInterfaceForArloBot.c sets them all in its main loop, so ToggleLED can't change them.
   leds: [
     { name: 'White: the board is running', setByBoard: true },
     { name: 'Yellow: escaping', setByBoard: true },
     { name: 'Left green: safe to go forward', setByBoard: true },
-    { name: 'LED 4', setByBoard: false },
+    { name: 'Blue: the sensors slow the robot down', setByBoard: true },
     { name: 'Right green: safe to reverse', setByBoard: true },
   ],
 });

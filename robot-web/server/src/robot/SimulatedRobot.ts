@@ -7,6 +7,7 @@ import {
   poseSchema,
   type IgnoredSensors,
   type Pose,
+  type SensorLayout,
   type SensorReadings,
   type Speed,
   type SimulatorControls,
@@ -115,7 +116,9 @@ export class SimulatedRobot
   #reportedNavigating = false;
   #watchingMap = false;
   #watchingSensors = false;
-  #leds = sensorLayout.leds.map((_led, index) => (index === 0 ? 1 : 0));
+  readonly #layout: SensorLayout;
+  /** As asked with setLed. */
+  #leds: number[];
   #gyroError = 0;
   /** Where the robot really is in the house. */
   #place: Pose = { x: 0, y: 0, heading: 0 };
@@ -132,9 +135,11 @@ export class SimulatedRobot
   /** False while the map is only used. */
   #mapping = true;
 
-  constructor(stopFile: StopFile) {
+  constructor(stopFile: StopFile, layout: SensorLayout = sensorLayout) {
     super();
     this.#stopFile = stopFile;
+    this.#layout = layout;
+    this.#leds = layout.leds.map(() => 0);
   }
 
   get controls(): SimulatorControls {
@@ -480,8 +485,8 @@ export class SimulatedRobot
       angle === null
         ? FLOOR_BELOW
         : sensorDistance(this.#place, toRadians(angle), max);
-    const ping = sensorLayout.ping.map(({ angle }) => read(angle, PING_MAX));
-    const ir = sensorLayout.ir.map(({ angle }) => read(angle, IR_MAX));
+    const ping = this.#layout.ping.map(({ angle }) => read(angle, PING_MAX));
+    const ir = this.#layout.ir.map(({ angle }) => read(angle, IR_MAX));
     if (obstacle) {
       ping[2] = 6;
       ir[2] = 6;
@@ -496,13 +501,15 @@ export class SimulatedRobot
       time: Date.now(),
       ping,
       ir,
-      floor: sensorLayout.floor.map(() => 1),
-      buttons: sensorLayout.buttons.map((_button, index) =>
+      floor: this.#layout.floor.map(() => 1),
+      buttons: this.#layout.buttons.map((_button, index) =>
         buttonHeld && index === 0 ? 1 : 0,
       ),
-      // As ROSInterfaceForArloBot.c does: escaping, safe forward, safe back.
-      leds: this.#leds.map(
-        (on, index) => [0, 1, obstacle ? 0 : 1, on, 1][index] ?? on,
+      // ROSInterfaceForArloBot.c: running, escaping, safe forward, slowing down, safe back.
+      leds: this.#layout.leds.map(({ setByBoard }, index) =>
+        setByBoard
+          ? ([1, 0, obstacle ? 0 : 1, 0, 1][index] ?? 0)
+          : (this.#leds[index] ?? 0),
       ),
     };
   }

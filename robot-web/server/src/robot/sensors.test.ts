@@ -16,14 +16,22 @@ let state: StateStore;
 let feed: SensorFeed;
 let reports: SensorReport[];
 
+/** twoflower's board sets every LED itself, so this one has one free. */
+const layout = {
+  ...sensorLayout,
+  leds: sensorLayout.leds.map((led, index) =>
+    index === 3 ? { name: 'LED 4', setByBoard: false } : led,
+  ),
+};
+
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 beforeEach(() => {
   vi.useFakeTimers();
   folder = mkdtempSync(join(tmpdir(), 'robot-web-test-'));
-  robot = new SimulatedRobot(new StopFile(folder));
+  robot = new SimulatedRobot(new StopFile(folder), layout);
   state = new StateStore(robot);
-  feed = new SensorFeed(robot);
+  feed = new SensorFeed(robot, layout);
   reports = [];
   feed.on('report', (report) => reports.push(report));
   robot.start();
@@ -62,8 +70,8 @@ describe('sensor readings', () => {
   it('match the layout', async () => {
     feed.watch('a', true);
     await wait(500);
-    const { readings, layout } = feed.report;
-    expect(layout).toBe(sensorLayout);
+    const { readings } = feed.report;
+    expect(feed.report.layout).toBe(layout);
     expect(readings?.ping).toHaveLength(layout.ping.length);
     expect(readings?.ir).toHaveLength(layout.ir.length);
     expect(readings?.floor).toHaveLength(layout.floor.length);
@@ -130,6 +138,9 @@ describe('LEDs', () => {
 
   it('are refused when the board sets them, or they do not exist', async () => {
     expect(await feed.setLed(2, true)).toMatchObject({ ok: false });
+    expect(await new SensorFeed(robot).setLed(3, true)).toMatchObject({
+      ok: false,
+    });
     expect(await feed.setLed(9, true)).toMatchObject({ ok: false });
   });
 

@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type {
   CommandReply,
   IgnoredSensors,
+  SensorLayout,
   SensorReadings,
   SensorReport,
 } from '@robot-web/shared';
@@ -21,6 +22,7 @@ const IGNORED_TIMEOUT_MS = 5000;
  */
 export class SensorFeed extends EventEmitter<{ report: [SensorReport] }> {
   readonly #robot: RobotAdapter;
+  readonly #layout: SensorLayout;
   readonly #browsers = new Set<string>();
   readonly #readings = new FreshValue<SensorReadings>(READINGS_TIMEOUT_MS, () =>
     this.#send(),
@@ -30,14 +32,16 @@ export class SensorFeed extends EventEmitter<{ report: [SensorReport] }> {
     this.#send(),
   );
 
-  readonly #presses: number[] = sensorLayout.buttons.map(() => 0);
+  readonly #presses: number[];
   #lastSent = -Infinity;
   #sendTimer: NodeJS.Timeout | undefined;
   #ignoredTimer: NodeJS.Timeout | undefined;
 
-  constructor(robot: RobotAdapter) {
+  constructor(robot: RobotAdapter, layout: SensorLayout = sensorLayout) {
     super();
     this.#robot = robot;
+    this.#layout = layout;
+    this.#presses = layout.buttons.map(() => 0);
     robot.on('sensors', (readings) => {
       if (this.#browsers.size === 0) {
         return;
@@ -60,7 +64,7 @@ export class SensorFeed extends EventEmitter<{ report: [SensorReport] }> {
 
   get report(): SensorReport {
     return {
-      layout: sensorLayout,
+      layout: this.#layout,
       readings: this.#readings.value,
       ignored: this.#ignored.value,
       presses: [...this.#presses],
@@ -95,7 +99,7 @@ export class SensorFeed extends EventEmitter<{ report: [SensorReport] }> {
 
   /** Lights don't move the robot, so STOP doesn't matter here. */
   async setLed(led: number, on: boolean): Promise<CommandReply> {
-    const info = sensorLayout.leds[led];
+    const info = this.#layout.leds[led];
     if (!info) {
       return { ok: false, reason: 'The robot has no such LED' };
     }

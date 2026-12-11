@@ -53,10 +53,7 @@ test('shows every sensor, and marks one that is stuck', async ({
   });
 });
 
-test('lights a pressed button, and switches an LED', async ({
-  page,
-  robot,
-}) => {
+test('lights a pressed button, and shows the LEDs', async ({ page, robot }) => {
   await robot.control({ buttonHeld: true });
   const button = page.locator('li', { hasText: 'Button 1' });
   await expect(button).toHaveAttribute('data-pressed', 'true');
@@ -64,11 +61,12 @@ test('lights a pressed button, and switches an LED', async ({
   await expect(button).toHaveAttribute('data-pressed', 'false');
   await expect(button).toContainText(/Pressed \d+ s ago/);
 
-  const led = page.getByRole('switch', { name: 'LED 4' });
-  await expect(led).not.toBeChecked();
-  await led.click();
-  await expect(led).toBeChecked();
-  await expect(page.getByRole('switch')).toHaveCount(1);
+  const led = page.locator('li', { hasText: 'Left green' });
+  await expect(led).toContainText('On');
+  await robot.control({ obstacle: true });
+  await expect(led).toContainText('Off');
+  // twoflower's board sets all its LEDs itself.
+  await expect(page.getByRole('switch')).toHaveCount(0);
 });
 
 test('shows nothing old when the robot stops reporting', async ({
