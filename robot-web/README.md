@@ -45,6 +45,8 @@ journalctl --user -u robot-web -f       # its log
 journalctl --user -u robot-base -f      # the log of ROS
 ```
 
+**Shut down**, on Diagnostics, presses STOP and turns the Pi off, so that the power can be cut without harming the memory card. Systemd stops `robot-base` on the way, as it does any other service. The server runs `sudo -n /usr/bin/systemctl poweroff`, which needs the sudo rule that `setup-jazzy.sh` writes to `/etc/sudoers.d/arlobot_sudoers`. Without that rule the page says "a password is required". The simulated robot only pretends to shut down.
+
 `rclnodejs` makes its JavaScript for ROS messages when it is installed. After a new message type is added to `arlobot_interfaces` and built with colcon, run `install_robot_web.sh` again, or the server can't read it.
 
 `rclnodejs` is in `ros/`, outside the npm workspaces, because it can only be installed where ROS is. `npm audit` reports its `tar` dependency. It is used only by node-gyp, to unpack the Node headers from nodejs.org if there is no prebuilt binary. The fixed version, `tar` 8, breaks node-gyp 12.

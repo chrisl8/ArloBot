@@ -3,6 +3,7 @@ import { cn } from 'cn';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useRobot } from '@/robot/useRobot';
 import { DiagnosticsTabs } from './DiagnosticsTabs';
+import { PowerCard } from './PowerCard';
 import { RosCard } from './RosCard';
 import { SimulatorPanel } from './SimulatorPanel';
 
@@ -138,6 +139,7 @@ export function Diagnostics() {
           title="Safety"
           readings={status ? safetyReadings(status) : null}
         />
+        <PowerCard />
         {state?.simulated && <SimulatorPanel />}
       </div>
     </div>

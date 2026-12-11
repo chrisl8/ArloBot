@@ -506,9 +506,10 @@ fi
 
 # 2026 revival: Removed the resetUSB.sh sudo entry. It used an undefined ${SCRIPTDIR} (so pointed at /resetUSB.sh)
 # and nothing calls scripts/resetUSB.sh anymore. modprobe is used by scripts/check_hardware.sh.
-if ! (sudo -nl | grep modprobe >/dev/null); then
+# robot-web's Shut down button runs "sudo -n /usr/bin/systemctl poweroff".
+if ! (sudo -nl | grep modprobe >/dev/null) || ! (sudo -nl | grep "systemctl poweroff" >/dev/null); then
   printf "\n${YELLOW}[Setting up required sudo entries.]${NC}\n"
-  echo "${USER} ALL = NOPASSWD: /sbin/modprobe" >/tmp/arlobot_sudoers
+  echo "${USER} ALL = NOPASSWD: /sbin/modprobe, /usr/bin/systemctl poweroff" >/tmp/arlobot_sudoers
   chmod 0440 /tmp/arlobot_sudoers
   sudo chown root:root /tmp/arlobot_sudoers
   sudo mv /tmp/arlobot_sudoers /etc/sudoers.d/

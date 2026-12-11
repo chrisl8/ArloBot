@@ -15,6 +15,11 @@ import { Navigation } from './robot/Navigation.ts';
 import { RosControl } from './robot/RosControl.ts';
 import { RosRobot } from './robot/RosRobot.ts';
 import { SensorFeed } from './robot/SensorFeed.ts';
+import {
+  ShutDown,
+  SimulatedComputer,
+  SystemdComputer,
+} from './robot/ShutDown.ts';
 import { SimulatedRobot } from './robot/SimulatedRobot.ts';
 import { SimulatedRosService } from './robot/SimulatedRosService.ts';
 import { StateStore } from './robot/StateStore.ts';
@@ -54,6 +59,12 @@ export async function startApp(config: Config) {
     state,
     emergencyStop,
   );
+  const shutDown = new ShutDown(
+    robot instanceof SimulatedRobot
+      ? new SimulatedComputer()
+      : new SystemdComputer(),
+    emergencyStop,
+  );
 
   const app = express();
   app.disable('x-powered-by');
@@ -78,6 +89,7 @@ export async function startApp(config: Config) {
     waypointControl,
     rosControl,
     sensorFeed,
+    shutDown,
   );
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);

@@ -85,3 +85,19 @@ test('stops ROS when the robot does not answer STOP', async ({
     page.getByText('The robot did not stop: no answer'),
   ).toBeVisible();
 });
+
+test('shuts the computer down after asking, with STOP pressed', async ({
+  page,
+}) => {
+  const power = page.getByRole('region', { name: 'Power' });
+  await button(page, 'Shut down').click();
+  await button(page, 'Cancel').click();
+  await expect(power).not.toContainText('Shutting down');
+
+  await button(page, 'Shut down').click();
+  // The question must not cover STOP.
+  await button(page, 'STOP').click({ trial: true });
+  await button(page, 'Yes, shut down').click();
+  await expect(power).toContainText('Shutting down');
+  await expect(page.getByText('Robot is stopped')).toBeVisible();
+});

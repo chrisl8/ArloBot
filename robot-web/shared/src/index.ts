@@ -304,6 +304,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('resume') }),
   z.strictObject({ type: z.literal('startRos') }),
   z.strictObject({ type: z.literal('stopRos') }),
+  /** Presses STOP, then turns the robot's computer off. */
+  z.strictObject({ type: z.literal('shutDown') }),
   driveCommandSchema,
   navigateCommandSchema,
   z.strictObject({ type: z.literal('cancelNavigation') }),

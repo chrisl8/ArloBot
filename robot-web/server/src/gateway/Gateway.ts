@@ -14,6 +14,7 @@ import type { MapFeed } from '../robot/MapFeed.ts';
 import type { Navigation } from '../robot/Navigation.ts';
 import type { RosControl } from '../robot/RosControl.ts';
 import type { SensorFeed } from '../robot/SensorFeed.ts';
+import type { ShutDown } from '../robot/ShutDown.ts';
 import type { StateStore } from '../robot/StateStore.ts';
 import type { WaypointControl } from '../robot/WaypointControl.ts';
 
@@ -44,6 +45,7 @@ export class Gateway {
   readonly #waypointControl: WaypointControl;
   readonly #rosControl: RosControl;
   readonly #sensorFeed: SensorFeed;
+  readonly #shutDown: ShutDown;
   readonly #sendTimer: NodeJS.Timeout;
 
   constructor(
@@ -57,6 +59,7 @@ export class Gateway {
     waypointControl: WaypointControl,
     rosControl: RosControl,
     sensorFeed: SensorFeed,
+    shutDown: ShutDown,
   ) {
     this.#emergencyStop = emergencyStop;
     this.#drive = drive;
@@ -65,6 +68,7 @@ export class Gateway {
     this.#waypointControl = waypointControl;
     this.#rosControl = rosControl;
     this.#sensorFeed = sensorFeed;
+    this.#shutDown = shutDown;
     this.#io = new Server(http, {
       serveClient: false,
       // The defaults take 45 seconds to notice a lost connection,
@@ -168,6 +172,8 @@ export class Gateway {
         return this.#rosControl.start();
       case 'stopRos':
         return this.#rosControl.stop();
+      case 'shutDown':
+        return this.#shutDown.run();
       case 'drive':
         return this.#drive.drive(browser, command);
       case 'navigate':
