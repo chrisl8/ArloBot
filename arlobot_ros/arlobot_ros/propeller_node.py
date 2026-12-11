@@ -828,27 +828,32 @@ class PropellerComm(Node):
         elif self._isMoving:
             self._stopPending = True  # Sent by _stopTimerCallback
 
-    def _toggleLED(self, LED):
-        self.forwardTextToRosLog("_toggleLED")
+    def _toggleLED(self, request, response):
         # Test with:
-        # rosservice call /arlobot/ToggleLED 0 True
-        # Or for all 5:
-        # for i in 0 1 2 3 4;do rosservice call /arlobot/ToggleLED $i True;done
+        # ros2 service call /ToggleLED arlobot_interfaces/srv/ToggleLED "{led: 0, state: true}"
 
-        # Note that we SET the DESIRED state in the list,
-        # then it will get updated to Propeller if it isn't the same when the watchdog runs,
-        # and then we'll get the new status via odometry
-        # The return value is the CURRENT known value from the propeller though, not the one we set.
-        # So if we don't trust THIS to get the job done, we can also basically say,
-        # "Set True until Returns True
+        # This sets the DESIRED state. watchDog sends it to the board while the
+        # board reports something else, and the new state then arrives with the odometry.
+        # The answer is the state that the board reported last, not the one asked for.
+        while len(self._ledRequestedState_from_ROS) <= request.led:
+            self._ledRequestedState_from_ROS.append(None)  # None: nobody asked
+        self._ledRequestedState_from_ROS[request.led] = 1 if request.state else 0
 
-        # Lengthen array if it is called before it is filled
-        while len(self._ledRequestedState_from_ROS) <= LED.led:
-            self._ledRequestedState_from_ROS.append(0)
+        response.state = (
+            len(self._ledInputData_from_propeller) > request.led
+            and self._ledInputData_from_propeller[request.led] == 1
+        )
+        return response
 
-        self._ledRequestedState_from_ROS[LED.led] = 1 if LED.state else 0
-
-        return self._ledInputData_from_propeller[LED.led]
+    def _sendRequestedLeds(self):
+        for number, requested in enumerate(self._ledRequestedState_from_ROS):
+            if (
+                    requested is not None
+                    and len(self._ledInputData_from_propeller) > number
+                    and self._ledInputData_from_propeller[number] != requested
+            ):
+                ledData = self.dataTypes.LEDDataPacket(number, requested)
+                self.serialInterface.SendToPropellerOverSerial("led", ledData, True)
 
     def _propellerReadyResponseFunction(self, data):
         self._lastReadyTime = time.monotonic()
@@ -1074,6 +1079,7 @@ class PropellerComm(Node):
                 or time.monotonic() - self._lastReadyTime > READY_TIMEOUT
         ):
             self._getRosSettingsCompareAndSendToProp()
+            self._sendRequestedLeds()
 
     # Consolidate "clear to go" requirements here.
     def _clear_to_go(self):
