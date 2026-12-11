@@ -17,6 +17,7 @@ const DRIVE_REPLY_TIMEOUT_MS = 1000;
 /** The others are separate, so that they can't hide what happened to a STOP. */
 type ButtonCommand = Extract<Command, { type: 'stop' | 'resume' }>;
 type RosCommand = Extract<Command, { type: 'startRos' | 'stopRos' }>;
+type LedCommand = Extract<Command, { type: 'setLed' }>;
 export type MapCommand = Extract<
   Command,
   {
@@ -93,7 +94,7 @@ socket.on('state', (raw) => {
 });
 
 export async function request(
-  command: ButtonCommand | RosCommand | MapCommand,
+  command: ButtonCommand | RosCommand | MapCommand | LedCommand,
 ): Promise<CommandReply> {
   try {
     return commandReplySchema.parse(

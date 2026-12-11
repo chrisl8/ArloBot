@@ -8,6 +8,7 @@ import { Diagnostics } from './screens/Diagnostics';
 import { Drive } from './screens/Drive';
 import { Map } from './screens/Map';
 import { Placeholder } from './screens/Placeholder';
+import { Sensors } from './screens/Sensors';
 
 const router = createBrowserRouter([
   {
@@ -31,6 +32,7 @@ const router = createBrowserRouter([
         ),
       },
       { path: '/diagnostics', element: <Diagnostics /> },
+      { path: '/diagnostics/sensors', element: <Sensors /> },
       { path: '*', element: <Navigate to="/drive" replace /> },
     ],
   },
