@@ -5,7 +5,9 @@ import {
   inverse,
   normalizeAngle,
   poseSchema,
+  type IgnoredSensors,
   type Pose,
+  type SensorReadings,
   type Speed,
   type SimulatorControls,
 } from '@robot-web/shared';
@@ -16,7 +18,13 @@ import type {
   RobotAdapter,
   RobotEvents,
 } from './RobotAdapter.ts';
-import { hasRoom, planPath, scanHouse } from './simulatedHouse.ts';
+import { sensorLayout } from './sensorLayout.ts';
+import {
+  hasRoom,
+  planPath,
+  scanHouse,
+  sensorDistance,
+} from './simulatedHouse.ts';
 import { SimulatedMap } from './SimulatedMap.ts';
 import type { StopFile } from './StopFile.ts';
 
@@ -41,6 +49,17 @@ const LOOKAHEAD = 0.3;
 const MAX_CORRECTION = 0.25;
 const MAX_TURN_CORRECTION = 0.35;
 const SLAM_ANSWER_MS = 300;
+
+/** What the board reads, in cm. */
+const PING_MAX = 255;
+const IR_MAX = 50;
+/** An unconnected PING sensor read this on twoflower. */
+const STUCK_READING = 21;
+/** A cliff sensor on a floor. */
+const FLOOR_BELOW = 12;
+/** Radians a second, as twoflower's gyro does when it is bad. */
+const GYRO_DRIFT = 0.005;
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
 /** A goal that was set on the page, with places in the house. */
 interface Trip {
@@ -79,6 +98,10 @@ export class SimulatedRobot
     lidarSilent: false,
     failSave: false,
     failLoad: false,
+    stuckSensor: false,
+    noisySensor: false,
+    buttonHeld: false,
+    gyroDrift: false,
   };
   #timer: NodeJS.Timeout | undefined;
   #latched = false;
@@ -91,6 +114,9 @@ export class SimulatedRobot
   #trip: Trip | undefined;
   #reportedNavigating = false;
   #watchingMap = false;
+  #watchingSensors = false;
+  #leds = sensorLayout.leds.map((_led, index) => (index === 0 ? 1 : 0));
+  #gyroError = 0;
   /** Where the robot really is in the house. */
   #place: Pose = { x: 0, y: 0, heading: 0 };
   /** Where the robot was when ROS started, which is where its odometry begins. */
@@ -263,6 +289,36 @@ export class SimulatedRobot
     this.#lastMapReport = 0;
   }
 
+  watchSensors(watching: boolean): void {
+    this.#watchingSensors = watching;
+  }
+
+  async getIgnoredSensors(): Promise<IgnoredSensors> {
+    if (!this.#controls.ros) {
+      throw new Error('propeller_node is not running');
+    }
+    if (this.#controls.silent) {
+      return noAnswer();
+    }
+    return {
+      proximity: false,
+      cliff: false,
+      ir: false,
+      floor: false,
+      pluggedIn: false,
+    };
+  }
+
+  async setLed(led: number, on: boolean): Promise<void> {
+    if (!this.#controls.ros) {
+      throw new Error('propeller_node is not running');
+    }
+    if (this.#controls.silent) {
+      return noAnswer();
+    }
+    this.#leds[led] = on ? 1 : 0;
+  }
+
   async #slamAnswer(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, SLAM_ANSWER_MS));
     if (!this.#controls.ros) {
@@ -280,6 +336,7 @@ export class SimulatedRobot
 
   #startRos(): void {
     this.#odometryPlace = this.#place;
+    this.#gyroError = 0;
     this.#loadedMap = {
       name: null,
       mode: 'mapping',
@@ -416,6 +473,40 @@ export class SimulatedRobot
     }
   }
 
+  /** What the board reads from where the robot is. */
+  #readSensors(): SensorReadings {
+    const { obstacle, stuckSensor, noisySensor, buttonHeld } = this.#controls;
+    const read = (angle: number | null, max: number) =>
+      angle === null
+        ? FLOOR_BELOW
+        : sensorDistance(this.#place, toRadians(angle), max);
+    const ping = sensorLayout.ping.map(({ angle }) => read(angle, PING_MAX));
+    const ir = sensorLayout.ir.map(({ angle }) => read(angle, IR_MAX));
+    if (obstacle) {
+      ping[2] = 6;
+      ir[2] = 6;
+    }
+    if (stuckSensor) {
+      ping[3] = STUCK_READING;
+    }
+    if (noisySensor) {
+      ir[1] = Math.floor(Math.random() * IR_MAX);
+    }
+    return {
+      time: Date.now(),
+      ping,
+      ir,
+      floor: sensorLayout.floor.map(() => 1),
+      buttons: sensorLayout.buttons.map((_button, index) =>
+        buttonHeld && index === 0 ? 1 : 0,
+      ),
+      // As ROSInterfaceForArloBot.c does: escaping, safe forward, safe back.
+      leds: this.#leds.map(
+        (on, index) => [0, 1, obstacle ? 0 : 1, on, 1][index] ?? on,
+      ),
+    };
+  }
+
   #tick(): void {
     const { ros, silent, driving, navigating, batteryLow, obstacle } =
       this.#controls;
@@ -435,6 +526,15 @@ export class SimulatedRobot
     }
     this.#move();
     this.#useLidar();
+    if (this.#controls.gyroDrift) {
+      this.#gyroError += (GYRO_DRIFT * TICK_MS) / 1000;
+    }
+    if (this.#watchingSensors) {
+      this.emit('sensors', this.#readSensors());
+    }
+    const heading = normalizeAngle(
+      this.#place.heading - this.#odometryPlace.heading,
+    );
     this.emit('speed', { ...this.#speed });
     this.emit('status', {
       safe_to_proceed: !obstacle,
@@ -442,9 +542,9 @@ export class SimulatedRobot
       escaping: false,
       abd_speed_limit: 100,
       abd_reverse_speed_limit: 100,
-      heading: 0,
-      gyro_heading: 0,
-      min_distance_sensor: 80,
+      heading,
+      gyro_heading: normalizeAngle(heading + this.#gyroError),
+      min_distance_sensor: obstacle ? 2 : 0,
       left_motor_power: true,
       right_motor_power: true,
       robot_battery_level: batteryLow ? 11.2 : 13.2,

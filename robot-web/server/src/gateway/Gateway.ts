@@ -13,12 +13,15 @@ import type { MapControl } from '../robot/MapControl.ts';
 import type { MapFeed } from '../robot/MapFeed.ts';
 import type { Navigation } from '../robot/Navigation.ts';
 import type { RosControl } from '../robot/RosControl.ts';
+import type { SensorFeed } from '../robot/SensorFeed.ts';
 import type { StateStore } from '../robot/StateStore.ts';
 import type { WaypointControl } from '../robot/WaypointControl.ts';
 
 const STATE_INTERVAL_MS = 100;
 /** The browsers that show the map. */
 const MAP_ROOM = 'map';
+/** The browsers that show the sensors. */
+const SENSOR_ROOM = 'sensors';
 
 /** Browsers may open a WebSocket to any site, so only accept our own page. */
 export function isSameOrigin(
@@ -40,6 +43,7 @@ export class Gateway {
   readonly #mapControl: MapControl;
   readonly #waypointControl: WaypointControl;
   readonly #rosControl: RosControl;
+  readonly #sensorFeed: SensorFeed;
   readonly #sendTimer: NodeJS.Timeout;
 
   constructor(
@@ -52,6 +56,7 @@ export class Gateway {
     mapControl: MapControl,
     waypointControl: WaypointControl,
     rosControl: RosControl,
+    sensorFeed: SensorFeed,
   ) {
     this.#emergencyStop = emergencyStop;
     this.#drive = drive;
@@ -59,6 +64,7 @@ export class Gateway {
     this.#mapControl = mapControl;
     this.#waypointControl = waypointControl;
     this.#rosControl = rosControl;
+    this.#sensorFeed = sensorFeed;
     this.#io = new Server(http, {
       serveClient: false,
       // The defaults take 45 seconds to notice a lost connection,
@@ -94,9 +100,19 @@ export class Gateway {
         }
         mapFeed.watch(socket.id, watching === true);
       });
+      socket.on('watchSensors', (watching) => {
+        if (watching === true) {
+          void socket.join(SENSOR_ROOM);
+          socket.emit('sensors', sensorFeed.report);
+        } else {
+          void socket.leave(SENSOR_ROOM);
+        }
+        sensorFeed.watch(socket.id, watching === true);
+      });
       socket.on('disconnect', () => {
         drive.letGo(socket.id);
         mapFeed.watch(socket.id, false);
+        sensorFeed.watch(socket.id, false);
       });
     });
     mapControl.on('maps', (maps) => this.#io.emit('maps', maps));
@@ -110,6 +126,10 @@ export class Gateway {
       // A slow connection may skip a scan, but not the news that there are none.
       (scan ? browsers.volatile : browsers).emit('scan', scan);
     });
+    // Button presses are counted, so a skipped report loses none.
+    sensorFeed.on('report', (report) =>
+      this.#io.to(SENSOR_ROOM).volatile.emit('sensors', report),
+    );
     // Sent even if nothing changed, because driving needs a recent state.
     // Volatile means that a slow connection skips some instead of falling behind.
     this.#sendTimer = setInterval(() => {
@@ -175,6 +195,8 @@ export class Gateway {
         );
       case 'deleteWaypoint':
         return this.#waypointControl.delete(command.map, command.name);
+      case 'setLed':
+        return this.#sensorFeed.setLed(command.led, command.on);
     }
   }
 }

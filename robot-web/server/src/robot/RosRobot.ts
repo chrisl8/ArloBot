@@ -1,5 +1,9 @@
 import { EventEmitter } from 'node:events';
-import { arloStatusSchema, type Pose } from '@robot-web/shared';
+import {
+  arloStatusSchema,
+  type IgnoredSensors,
+  type Pose,
+} from '@robot-web/shared';
 import { z } from 'zod';
 import { PositionTracker } from './PositionTracker.ts';
 import type {
@@ -10,6 +14,7 @@ import type {
   RobotEvents,
 } from './RobotAdapter.ts';
 import {
+  arloSensorsSchema,
   failureText,
   feedbackSchema,
   goalStatusSchema,
@@ -119,6 +124,24 @@ const odometrySchema = z.object({
 const parametersSchema = z.object({
   values: z.array(z.object({ string_value: z.string() })),
 });
+const PARAMETER_BOOL = 1;
+const boolParametersSchema = z.object({
+  values: z.array(
+    z
+      .object({ type: z.number(), bool_value: z.boolean() })
+      .transform(({ type, bool_value }) =>
+        type === PARAMETER_BOOL ? bool_value : null,
+      ),
+  ),
+});
+/** propeller_node's parameters, in the order of IgnoredSensors. */
+const ignoreParameters = [
+  'ignoreProximity',
+  'ignoreCliffSensors',
+  'ignoreIRSensors',
+  'ignoreFloorSensors',
+  'pluggedIn',
+];
 const setParametersReplySchema = z.object({
   results: z.array(z.object({ successful: z.boolean(), reason: z.string() })),
 });
@@ -142,6 +165,9 @@ export class RosRobot
   readonly #setLocalizing: RosClient;
   readonly #reset: RosClient;
   readonly #clearCostmaps: RosClient[];
+  readonly #propellerParameters: RosClient;
+  readonly #toggleLed: RosClient;
+  #sensorSubscription: unknown;
   readonly #tracker = new PositionTracker();
   #mapSubscriptions: unknown[] = [];
   /** Called when Nav2 disappears. */
@@ -199,6 +225,14 @@ export class RosRobot
         'nav2_msgs/srv/ClearEntireCostmap',
         `/${name}_costmap/clear_entirely_${name}_costmap`,
       ),
+    );
+    this.#propellerParameters = node.createClient(
+      'rcl_interfaces/srv/GetParameters',
+      '/arlobot/get_parameters',
+    );
+    this.#toggleLed = node.createClient(
+      'arlobot_interfaces/srv/ToggleLED',
+      '/ToggleLED',
     );
   }
 
@@ -454,6 +488,54 @@ export class RosRobot
       this.#subscribe('nav_msgs/msg/Path', '/plan', planSchema, (path) =>
         this.emit('path', path),
       ),
+    );
+  }
+
+  watchSensors(watching: boolean): void {
+    if (this.#sensorSubscription !== undefined) {
+      this.#ros.node.destroySubscription(this.#sensorSubscription);
+      this.#sensorSubscription = undefined;
+    }
+    if (watching) {
+      this.#sensorSubscription = this.#subscribe(
+        'arlobot_interfaces/msg/ArloSensors',
+        '/arlo_sensors',
+        arloSensorsSchema,
+        (readings) => this.emit('sensors', readings),
+      );
+    }
+  }
+
+  async getIgnoredSensors(): Promise<IgnoredSensors> {
+    if (!this.#propellerParameters.isServiceServerAvailable()) {
+      throw new Error('propeller_node is not running');
+    }
+    const { values } = boolParametersSchema.parse(
+      await this.#propellerParameters.sendRequestAsync(
+        { names: ignoreParameters },
+        { timeout: SERVICE_TIMEOUT_MS },
+      ),
+    );
+    const [proximity, cliff, ir, floor, pluggedIn] = values;
+    if (
+      proximity == null ||
+      cliff == null ||
+      ir == null ||
+      floor == null ||
+      pluggedIn == null
+    ) {
+      throw new Error('propeller_node did not give all its settings');
+    }
+    return { proximity, cliff, ir, floor, pluggedIn };
+  }
+
+  async setLed(led: number, on: boolean): Promise<void> {
+    if (!this.#toggleLed.isServiceServerAvailable()) {
+      throw new Error('propeller_node is not running');
+    }
+    await this.#toggleLed.sendRequestAsync(
+      { led, state: on },
+      { timeout: SERVICE_TIMEOUT_MS },
     );
   }
 

@@ -5,6 +5,7 @@ import {
   type GridMap,
   type Path,
   type Pose,
+  type SensorReadings,
 } from '@robot-web/shared';
 import { z } from 'zod';
 import type { Transform } from './PositionTracker.ts';
@@ -190,6 +191,26 @@ export const goalStatusSchema = z
   .transform(({ status_list }) =>
     status_list.some(({ status }) => [1, 2, 3].includes(status)),
   );
+
+/** rclnodejs gives a Uint8Array for uint8[]. */
+const bytesSchema = z
+  .union([z.instanceof(Uint8Array), z.array(z.int().min(0).max(255))])
+  .transform((bytes) => Array.from(bytes));
+
+/** arlobot_interfaces/msg/ArloSensors */
+export const arloSensorsSchema = z
+  .object({
+    stamp: timeSchema,
+    ping: bytesSchema,
+    ir: bytesSchema,
+    floor: bytesSchema,
+    buttons: bytesSchema,
+    leds: bytesSchema,
+  })
+  .transform(({ stamp, ...readings }): SensorReadings => ({
+    time: stamp,
+    ...readings,
+  }));
 
 export const feedbackSchema = z.object({ distance_remaining: z.number() });
 

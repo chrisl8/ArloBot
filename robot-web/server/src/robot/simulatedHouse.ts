@@ -44,7 +44,7 @@ export const hasRoom = (place: Pose, margin = 0): boolean =>
   walls.every((wall) => distanceToWall(place, wall) > ROBOT_RADIUS + margin);
 
 /** How far a beam from there goes. */
-function castRay({ x, y, heading }: Pose): number {
+export function castRay({ x, y, heading }: Pose): number {
   const dx = Math.cos(heading);
   const dy = Math.sin(heading);
   let nearest = Infinity;
@@ -62,6 +62,18 @@ function castRay({ x, y, heading }: Pose): number {
     }
   }
   return nearest;
+}
+
+/** What a sensor at the robot's edge that points at angle (radians) reads, in cm, up to max. */
+export function sensorDistance(
+  place: Pose,
+  angle: number,
+  max: number,
+): number {
+  const distance = castRay({ ...place, heading: place.heading + angle });
+  return Math.round(
+    Math.min(max, Math.max(0, (distance - ROBOT_RADIUS) * 100)),
+  );
 }
 
 /** x and y of each point that the lidar sees, as seen from the robot. */

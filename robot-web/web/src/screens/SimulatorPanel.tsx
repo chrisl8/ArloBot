@@ -21,6 +21,10 @@ const labels: Record<keyof SimulatorControls, string> = {
   lidarSilent: 'Lidar stops',
   failSave: 'Saving a map fails',
   failLoad: 'Loading a map fails',
+  stuckSensor: 'PING 4 stuck at 21 cm',
+  noisySensor: 'IR 2 jumps around',
+  buttonHeld: 'Button 1 held',
+  gyroDrift: 'Gyro drifts',
 };
 const names = Object.keys(labels) as (keyof SimulatorControls)[];
 

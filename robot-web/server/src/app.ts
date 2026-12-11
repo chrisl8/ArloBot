@@ -14,6 +14,7 @@ import { MapFiles } from './robot/MapFiles.ts';
 import { Navigation } from './robot/Navigation.ts';
 import { RosControl } from './robot/RosControl.ts';
 import { RosRobot } from './robot/RosRobot.ts';
+import { SensorFeed } from './robot/SensorFeed.ts';
 import { SimulatedRobot } from './robot/SimulatedRobot.ts';
 import { SimulatedRosService } from './robot/SimulatedRosService.ts';
 import { StateStore } from './robot/StateStore.ts';
@@ -31,6 +32,7 @@ export async function startApp(config: Config) {
       : new SimulatedRobot(stopFile);
   const state = new StateStore(robot);
   const mapFeed = new MapFeed(robot);
+  const sensorFeed = new SensorFeed(robot);
   const emergencyStop = new EmergencyStop(robot, state, stopFile);
   const navigation = new Navigation(robot, state, () => drive.active);
   const drive: Drive = new Drive(robot, state, navigation);
@@ -75,6 +77,7 @@ export async function startApp(config: Config) {
     mapControl,
     waypointControl,
     rosControl,
+    sensorFeed,
   );
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
@@ -95,6 +98,7 @@ export async function startApp(config: Config) {
       emergencyStop.close();
       robot.close();
       mapFeed.close();
+      sensorFeed.close();
       state.close();
     },
   };

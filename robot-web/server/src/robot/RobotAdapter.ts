@@ -2,9 +2,11 @@ import type { EventEmitter } from 'node:events';
 import type {
   ArloStatus,
   GridMap,
+  IgnoredSensors,
   LidarScan,
   Path,
   Pose,
+  SensorReadings,
   Speed,
 } from '@robot-web/shared';
 
@@ -22,6 +24,8 @@ export interface RobotEvents {
   map: [map: GridMap];
   scan: [scan: LidarScan];
   path: [path: Path];
+  /** Only while the sensors are being watched. */
+  sensors: [readings: SensorReadings];
 }
 
 export interface LoadedMap {
@@ -78,4 +82,10 @@ export interface RobotAdapter extends EventEmitter<RobotEvents> {
   newMap(): Promise<void>;
   /** Somebody is looking at the map, or nobody is any more. */
   watchMap(watching: boolean): void;
+  /** Somebody is looking at the sensors, or nobody is any more. */
+  watchSensors(watching: boolean): void;
+  /** The sensor groups that ROS tells the board to ignore. Rejects if ROS doesn't answer. */
+  getIgnoredSensors(): Promise<IgnoredSensors>;
+  /** Ask for an LED to be switched. The new state arrives with the readings. */
+  setLed(led: number, on: boolean): Promise<void>;
 }

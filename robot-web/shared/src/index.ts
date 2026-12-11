@@ -77,6 +77,78 @@ export type LidarScan = z.infer<typeof lidarScanSchema>;
 export const pathSchema = z.array(z.number());
 export type Path = z.infer<typeof pathSchema>;
 
+/** A byte, as the Propeller board sends sensor readings. */
+const byteSchema = z.int().min(0).max(255);
+
+/** Every reading from the Propeller board, unchanged (arlobot_interfaces/msg/ArloSensors). */
+export const sensorReadingsSchema = z.object({
+  /** When the robot measured them, in ms. */
+  time: z.number(),
+  /** cm */
+  ping: z.array(byteSchema),
+  /** cm. Some of these can be cliff sensors, which look at the floor. */
+  ir: z.array(byteSchema),
+  /** 0 means an obstacle. */
+  floor: z.array(byteSchema),
+  /** 1 if pressed since the last report. */
+  buttons: z.array(byteSchema),
+  /** 1 if on. */
+  leds: z.array(byteSchema),
+});
+export type SensorReadings = z.infer<typeof sensorReadingsSchema>;
+
+/** The sensor groups that ROS tells the board to ignore. */
+export const ignoredSensorsSchema = z.object({
+  /** All of them, including cliff and floor sensors. */
+  proximity: z.boolean(),
+  cliff: z.boolean(),
+  ir: z.boolean(),
+  floor: z.boolean(),
+  /** The board won't move while it is plugged in. */
+  pluggedIn: z.boolean(),
+});
+export type IgnoredSensors = z.infer<typeof ignoredSensorsSchema>;
+
+export const distanceSensorSchema = z.object({
+  name: z.string(),
+  /** Where it points, in degrees. 0 is forward and 90 is left. Null for cliff sensors, which look down. */
+  angle: z.number().nullable(),
+  /** The board halts below this, in cm. Null if it doesn't use the sensor for that. */
+  halt: z.int().nullable(),
+  /** The board slows down below this, in cm. Null if it doesn't use the sensor for that. */
+  slowDown: z.int().nullable(),
+  /** A cliff sensor: the board halts above this, in cm. */
+  cliff: z.int().nullable(),
+});
+export type DistanceSensor = z.infer<typeof distanceSensorSchema>;
+
+/** What each reading means. It is copied from the firmware's settings for this robot. */
+export const sensorLayoutSchema = z.object({
+  ping: z.array(distanceSensorSchema),
+  ir: z.array(distanceSensorSchema),
+  floor: z.array(z.string()),
+  buttons: z.array(z.string()),
+  leds: z.array(
+    z.object({
+      name: z.string(),
+      /** The board sets it all the time, so switching it does nothing. */
+      setByBoard: z.boolean(),
+    }),
+  ),
+});
+export type SensorLayout = z.infer<typeof sensorLayoutSchema>;
+
+/** For the Sensors screen. */
+export const sensorReportSchema = z.object({
+  layout: sensorLayoutSchema,
+  /** Null while unknown. */
+  readings: sensorReadingsSchema.nullable(),
+  ignored: ignoredSensorsSchema.nullable(),
+  /** How often each button was pressed since the server started, so that a skipped report loses none. */
+  presses: z.array(z.int()),
+});
+export type SensorReport = z.infer<typeof sensorReportSchema>;
+
 export const rosSchema = z.object({
   status: z
     .enum([
@@ -260,6 +332,11 @@ export const commandSchema = z.discriminatedUnion('type', [
     map: nameSchema,
     name: nameSchema,
   }),
+  z.strictObject({
+    type: z.literal('setLed'),
+    led: z.int().min(0).max(31),
+    on: z.boolean(),
+  }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 
@@ -284,11 +361,15 @@ export interface ServerToClientEvents {
   map: (map: unknown) => void;
   scan: (scan: unknown) => void;
   path: (path: unknown) => void;
+  /** Only sent to browsers that show the sensors. */
+  sensors: (report: unknown) => void;
 }
 export interface ClientToServerEvents {
   command: (command: unknown, reply: (reply: unknown) => void) => void;
   /** Whether this browser shows the map. */
   watchMap: (watching: unknown) => void;
+  /** Whether this browser shows the sensors. */
+  watchSensors: (watching: unknown) => void;
 }
 
 /** Controls for the simulated robot. Only served when the robot is simulated. */
@@ -320,5 +401,13 @@ export const simulatorControlsSchema = z.strictObject({
   failSave: z.boolean(),
   /** slam_toolbox says that it loaded a map, but keeps the old one. */
   failLoad: z.boolean(),
+  /** A PING sensor always reads the same, as an unconnected one does. */
+  stuckSensor: z.boolean(),
+  /** An IR sensor jumps around. */
+  noisySensor: z.boolean(),
+  /** Somebody holds the first button down. */
+  buttonHeld: z.boolean(),
+  /** The gyro heading drifts away while the robot stands still. */
+  gyroDrift: z.boolean(),
 });
 export type SimulatorControls = z.infer<typeof simulatorControlsSchema>;
