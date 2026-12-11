@@ -33,7 +33,7 @@ i2c *bus; // Declare I2C bus
 // Create a cog for polling the Gyro
 void pollGyro(
     void *par); // Use a cog to fill range variables with ping distances
-static uint8_t gyrostack[128]; // If things get weird make this number bigger!
+static int gyrostack[256]; // If things get weird make this number bigger!
 static uint8_t isRotating = 0;
 
 void pollGyro(void *par) {

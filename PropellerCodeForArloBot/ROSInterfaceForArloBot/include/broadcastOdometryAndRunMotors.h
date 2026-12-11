@@ -14,7 +14,7 @@ static float Heading = 0.0;
 static float X = 0.0;
 static float Y = 0.0;
 void broadcastOdometryAndRunMotors(void *par);
-static int fstack[256]; // If things get weird make this number bigger!
+static int fstack[384]; // If things get weird make this number bigger!
 
 void broadcastOdometryAndRunMotors(void *par) {
   dprint(term, "%c%ceInitializing Motors%c", START_MARKER, SPECIAL_BYTE,

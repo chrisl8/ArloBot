@@ -13,7 +13,8 @@
 #include "encodeHighBits.h"
 #include <stdbool.h>
 
-bool serialBusy = false;
+// volatile, because several cogs read and write it.
+volatile bool serialBusy = false;
 
 // Timing out ensures we don't lock up on
 // a busy line, or send data that is very
@@ -32,7 +33,7 @@ bool serialBusy = false;
 
 void sendOverSerial(uint8_t *inputArray, uint8_t dataLength,
                     uint8_t dataCharacter) {
-  uint8_t waiting = 0;
+  int waiting = 0; // uint8_t could never pass serialWriteTimeout
   while (serialBusy) {
     waiting++;
     if (waiting > serialWriteTimeout) {

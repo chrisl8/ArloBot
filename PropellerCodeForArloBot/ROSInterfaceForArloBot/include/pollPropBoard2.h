@@ -35,13 +35,17 @@ void pollPropBoard2(void *par) {
     if (fdserial_rxReady(propterm) != 0) {
       // high(26); // LEDs for debugging
       int count = 0;
-      char buf[bufferLength];
+      // One more than bufferLength, so that the line always ends with a 0.
+      // strtok and strtol below read until they find one, and without it they
+      // read past the end of buf and strtok writes into whatever is there.
+      char buf[bufferLength + 1];
       while (count < bufferLength) {
         buf[count] = readChar(propterm);
         if (buf[count] == '.') // Using . for end of line instead of line break
           break;
         count++;
       }
+      buf[count] = '\0'; // Replaces the '.', or ends a line that was too long
 
       if (buf[0] == 'p') {
         char *token;

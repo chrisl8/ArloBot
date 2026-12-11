@@ -33,7 +33,7 @@ static volatile uint8_t minDistanceSensor = 0;
 // encountered or high centered
 void safetyOverride(void *par);
 static int
-    safetyOverrideStack[128]; // If things get weird make this number bigger!
+    safetyOverrideStack[256]; // If things get weird make this number bigger!
 
 void setEscapeSpeeds(int left, int right) {
   escapeLeftSpeed = left;

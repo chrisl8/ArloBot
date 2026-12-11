@@ -109,11 +109,15 @@ If something breaks, check here first to see whether one of these changes caused
   - The web server uses about 18% of a core with the Map screen closed and 21% with it open, and it sends about 7 and 21 kB/s. It was 29% and 32% until `/tf` was read from its raw bytes.
   - Goals were tried with the real rclnodejs and a stand-in for Nav2, in another ROS domain: arriving, failing, being refused, cancelling, and being accepted too late.
   - **Not tested: the robot driving to a goal, and making a map while driving.** See the next section.
-- **The 4 upper PING sensors aren't connected, and they block the robot.** They read a constant 0.217 m at 0, 28, 180 and 332 degrees. The fix is `NUMBER_OF_PING_SENSORS` 10 instead of 14 in the firmware header for twoflower, which drops numbers 10 to 13. It is built but **not flashed yet**. The QuickStart board doesn't need to change.
+- **The 4 upper PING sensors aren't connected, and they blocked the robot.** They read a constant 0.217 m at 0, 28, 180 and 332 degrees. Fixed on 2026-12-10: `NUMBER_OF_PING_SENSORS` is 10 instead of 14 in twoflower's firmware header, which drops numbers 10 to 13. The QuickStart board didn't need to change. The board now says safe to proceed and to recede, with speed limits 78/220 instead of 20/20.
+  - The 10-sensor build exposed memory bugs that were already in the firmware, and that only showed with some memory layouts. The gyro cog's stack was 128 bytes (`uint8_t`), smaller than a cog's own bookkeeping. The lines from the QuickStart board weren't ended with a 0 before `strtok`. The safety cog's stack was also small. Also fixed: `serialBusy` is now `volatile`, and the send timeout could never fire (a `uint8_t` counter compared with 1000). Even the unchanged 14-sensor build sometimes ran part of its startup twice, and the 10-sensor build flooded the line with memory contents or hung.
+  - Flashed from the Pi with Parallax's PropLoader, built for the Pi in `~/proploader` there; `Install_Propeller_Code.sh` refuses to run on the Pi. `proploader` leaves the port without `hupcl`, so the board isn't reset when ROS opens the port until `stty -F /dev/ttyUSB0 hupcl` is run. Fixed builds for 10 and 14 sensors are in `~/.arlobot/firmware`, and both headers in `~/.arlobot`.
+  - The board must start with MOTORS on. Its odometry cog first waits for an answer from the motor controller, and if MOTORS is off at start it waits forever: no odometry or sensors reach ROS until it is reset with MOTORS on. That was so before as well.
+  - Still open: the gyro heading drifts about 0.2 rad/s while standing still (only shown in `arlo_status`, not used for driving; `gyroZvel` is a `uint8_t`, so negative rates wrap), and about one start in four reports "Gyro Error: Bytes should be 9, but was 6".
 
 ## To test when the robot can drive
 
-Nav2 has never driven this robot on the floor with the present settings. Keep the old server and site until these pass. Flash the firmware with 10 PING sensors first. Somebody stands near the MOTORS switch, and Nav2's speed is lowered from 0.5 to about 0.2 m/s for that run of ROS.
+Nav2 has never driven this robot on the floor with the present settings. Keep the old server and site until these pass. Somebody stands near the MOTORS switch, and Nav2's speed is lowered from 0.5 to about 0.2 m/s for that run of ROS.
 
 1. Drive around with the joystick and make a map of a room. Save it.
 2. A goal 1 m away. STOP on the way, then Resume: it must stay still.
