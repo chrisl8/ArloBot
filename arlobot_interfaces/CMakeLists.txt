@@ -23,19 +23,21 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 
+find_package(builtin_interfaces REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ArloButtons.msg"
   "msg/ArloSafety.msg"
+  "msg/ArloSensors.msg"
   "msg/ArloStatus.msg"
   "srv/FindRelay.srv"
   "srv/GoToGoal.srv"
   "srv/ToggleLED.srv"
   "srv/ToggleRelay.srv"
   "srv/UnPlug.srv"
-  DEPENDENCIES geometry_msgs # Add packages that above messages depend on, in this case geometry_msgs for GoToGoal.srv
+  DEPENDENCIES builtin_interfaces geometry_msgs # Add packages that above messages depend on, in this case geometry_msgs for GoToGoal.srv
 )
 
 ament_package()

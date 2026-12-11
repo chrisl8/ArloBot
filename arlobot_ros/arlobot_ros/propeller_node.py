@@ -31,7 +31,7 @@ from sensor_msgs.msg import LaserScan
 from nav_msgs.msg import Odometry
 from std_msgs.msg import Bool
 from std_srvs.srv import SetBool
-from arlobot_interfaces.msg import ArloStatus, ArloButtons
+from arlobot_interfaces.msg import ArloStatus, ArloButtons, ArloSensors
 from arlobot_interfaces.srv import ToggleLED
 
 from .checkPropellerCodeVersionNumber import checkPropellerCodeVersionNumber
@@ -134,6 +134,8 @@ class PropellerComm(Node):
         # self._pirPublisher = node.create_publisher(Bool, "~pirState", 1)
         self._arlo_status_publisher = node.create_publisher(ArloStatus, "arlo_status", 1)
         self._buttons_publisher = node.create_publisher(ArloButtons, "buttons", 1)
+        # Every reading, unchanged, for diagnosing sensors
+        self._sensors_publisher = node.create_publisher(ArloSensors, "arlo_sensors", 1)
         # Latched, and also repeated by watchDog so that listeners can tell it is current.
         self._emergency_stop_publisher = node.create_publisher(
             Bool,
@@ -579,7 +581,7 @@ class PropellerComm(Node):
         telemetry_irData = data[start:end]
         start = end
         end = start + self.serialInterface.floorSensorCount
-        # telemetry_floorSensorData = data[start:end]
+        telemetry_floorSensorData = data[start:end]
         start = end
         end = start + self.serialInterface.buttonCount
         telemetry_buttonInputData = data[start:end]
@@ -727,12 +729,21 @@ class PropellerComm(Node):
         self._UltraSonicPublisher.publish(ultrasonic_scan)
         self._InfraredPublisher.publish(infrared_scan)
 
+        arlo_sensors = ArloSensors()
+        arlo_sensors.stamp = now
+        arlo_sensors.ping = [int(value) for value in telemetry_pingData]
+        arlo_sensors.ir = [int(value) for value in telemetry_irData]
+        arlo_sensors.floor = [int(value) for value in telemetry_floorSensorData]
+        arlo_sensors.buttons = [int(value) for value in telemetry_buttonInputData]
+        arlo_sensors.leds = [int(value) for value in self._ledInputData_from_propeller]
+        self._sensors_publisher.publish(arlo_sensors)
+
         # Publish button pushes
-        for entry in telemetry_buttonInputData:
+        for number, entry in enumerate(telemetry_buttonInputData):
             if entry == 1:
-                node.get_logger().info("Button " + str(entry) + " was pushed.")
+                node.get_logger().info("Button " + str(number) + " was pushed.")
                 arlo_buttons = ArloButtons()
-                arlo_buttons.button_number = entry
+                arlo_buttons.button_number = number
                 arlo_buttons.button_pressed = True
                 self._buttons_publisher.publish(arlo_buttons)
 

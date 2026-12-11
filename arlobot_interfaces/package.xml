@@ -16,6 +16,7 @@
     <build_type>ament_cmake</build_type>
   </export>
 
+  <depend>builtin_interfaces</depend>
   <depend>geometry_msgs</depend>
   <buildtool_depend>rosidl_default_generators</buildtool_depend>
   <exec_depend>rosidl_default_runtime</exec_depend>
