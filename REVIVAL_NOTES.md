@@ -114,6 +114,13 @@ If something breaks, check here first to see whether one of these changes caused
   - Flashed from the Pi with Parallax's PropLoader, built for the Pi in `~/proploader` there; `Install_Propeller_Code.sh` refuses to run on the Pi. `proploader` leaves the port without `hupcl`, so the board isn't reset when ROS opens the port until `stty -F /dev/ttyUSB0 hupcl` is run. Fixed builds for 10 and 14 sensors are in `~/.arlobot/firmware`, and both headers in `~/.arlobot`.
   - The board must start with MOTORS on. Its odometry cog first waits for an answer from the motor controller, and if MOTORS is off at start it waits forever: no odometry or sensors reach ROS until it is reset with MOTORS on. That was so before as well.
   - Still open: the gyro heading drifts about 0.2 rad/s while standing still (only shown in `arlo_status`, not used for driving; `gyroZvel` is a `uint8_t`, so negative rates wrap), and about one start in four reports "Gyro Error: Bytes should be 9, but was 6".
+- **Sensors page (2026-12-10).** `propeller_node` publishes every reading from the board as `arlo_sensors` (new `ArloSensors.msg`), and `/buttons` now reports the right button number instead of always 1. robot-web shows them on the Sensors tab of Diagnostics; see its README. `propeller_node` used 9 to 18% of a core with the topic, whether the page was open or not.
+  - `ToggleLED` now sends the LED packet, but it changes nothing on twoflower: the firmware's main loop sets all 5 LEDs itself (running, escaping, safe forward, PINGs slowing the robot, safe back), so a request lasts one pass of the loop. The page only shows them.
+  - First readings, 30 s standing still with STOP on and nothing moving nearby. Not yet checked with a hand in front of each sensor:
+    - PING 1 (front far left) jumps between 78 and 255 cm. PING 10 (rear far left) reads 255 all the time, which may be only open space.
+    - IR 4 (front near right) reads 244 to 255 while the IR sensors beside it read 29 to 73. IR 8 (rear) jumps between 63 and 255, 11 times in 30 s. The other IR readings wander by a few cm.
+    - All 4 floor sensors read 1 and never changed.
+    - The gyro heading turned about 0.06 rad/s (3.4°/s) while the odometry heading stayed 0. See the gyro item above.
 
 ## To test when the robot can drive
 

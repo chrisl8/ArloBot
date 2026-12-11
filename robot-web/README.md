@@ -2,7 +2,7 @@
 
 The new web interface for the robot. It will replace `node/` and `website/`. Until then the robot runs both.
 
-It works with a simulated robot and the real one. It has STOP and Resume, starting and stopping ROS (on the Diagnostics screen), the status strip, and the Drive, Map and Diagnostics screens. Tasks is a placeholder.
+It works with a simulated robot and the real one. It has STOP and Resume, starting and stopping ROS (on the Diagnostics screen), the status strip, and the Drive, Map and Diagnostics screens, with a Sensors tab on Diagnostics. Tasks is a placeholder.
 
 **The real robot has not driven to a place on the map yet.** The tests for that are listed in `REVIVAL_NOTES.md` at the top of the repository.
 
@@ -45,6 +45,8 @@ journalctl --user -u robot-web -f       # its log
 journalctl --user -u robot-base -f      # the log of ROS
 ```
 
+`rclnodejs` makes its JavaScript for ROS messages when it is installed. After a new message type is added to `arlobot_interfaces` and built with colcon, run `install_robot_web.sh` again, or the server can't read it.
+
 `rclnodejs` is in `ros/`, outside the npm workspaces, because it can only be installed where ROS is. `npm audit` reports its `tar` dependency. It is used only by node-gyp, to unpack the Node headers from nodejs.org if there is no prebuilt binary. The fixed version, `tar` 8, breaks node-gyp 12.
 
 ## Maps
@@ -58,6 +60,19 @@ slam_toolbox starts with a new map whenever ROS starts. Drive around, then save 
 - A trip goes on if the browser disconnects. STOP, Cancel, the joystick and a normal stop of this server end it. After a crash of the server it goes on, and can be cancelled when the server is back.
 
 Maps are in `~/.arlobot/rosmaps/` and waypoints in `~/.arlobot/waypoints/<map>.json`.
+
+## Sensors
+
+The Sensors tab of Diagnostics shows every reading the Propeller board sends, about 10 times a second, from the `arlo_sensors` topic. It is read only while the tab is open.
+
+- What the board decides from them: safe to go forward and back, the speed limits, cliff and floor obstacle.
+- A top view with a ray per PING and IR sensor, and a table per kind with the lowest and highest reading of the last 30 s. A reading is marked when it looks wrong: stuck while the others change, jumping, or 0 or 255. These are only hints.
+- The gyro heading beside the odometry heading, and its drift while odometry says the robot stands still.
+- The buttons, which light up when pressed, and the LEDs.
+
+The board doesn't tell ROS where its sensors are, so their names, directions and distances are in `server/src/robot/sensorLayout.ts`. They must match `~/.arlobot/per_robot_settings_for_propeller_c_code.h`. If the board sends a different number of readings, the page shows them by number and says so.
+
+twoflower's board sets all 5 LEDs itself in its main loop, so they can't be switched. The LED command is there for a robot that has a free one: mark it `setByBoard: false` in the layout.
 
 ## Check it
 
