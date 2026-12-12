@@ -425,7 +425,12 @@ export class SimulatedRobot
   /** What propeller_node does with /cmd_vel */
   #handleVelocity(linear: number, angular: number): void {
     const { ros, silent, obstacle } = this.#controls;
-    if (!ros || silent || this.#latched) {
+    if (!ros || silent) {
+      return;
+    }
+    // twist_mux passes it on even while the robot is stopped.
+    this.emit('commanded');
+    if (this.#latched) {
       return;
     }
     this.#lastCommandTime = Date.now();

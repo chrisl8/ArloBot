@@ -20,6 +20,7 @@ const view = (
       position: null,
       navigation: null,
       map: { loaded: null, task: null, result: null },
+      idle: { minutes: 15, pausedUntil: null, stopsAt: null, lastStop: null },
     },
     ...input,
   });

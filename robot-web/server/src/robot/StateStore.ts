@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type {
   ArloStatus,
+  IdleTimeoutState,
   MapStatus,
   NavigationState,
   Pose,
@@ -26,6 +27,12 @@ export class StateStore extends EventEmitter<{ change: [] }> {
   #navigation: NavigationState | null = null;
   #map: MapStatus = { loaded: null, task: null, result: null };
   #ros: Ros = { status: null, log: [] };
+  #idle: IdleTimeoutState = {
+    minutes: 0,
+    pausedUntil: null,
+    stopsAt: null,
+    lastStop: null,
+  };
   readonly #simulated: boolean;
   readonly #changed = () => this.emit('change');
   readonly #status = new FreshValue<ArloStatus>(DATA_TIMEOUT_MS, this.#changed);
@@ -72,6 +79,11 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     this.#changed();
   }
 
+  setIdle(idle: IdleTimeoutState): void {
+    this.#idle = idle;
+    this.#changed();
+  }
+
   /** Only move a robot that says it is not stopped. */
   canMove(): boolean {
     return (
@@ -96,6 +108,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
       position: this.#position.value,
       navigation: this.#navigation,
       map: this.#map,
+      idle: this.#idle,
     };
   }
 

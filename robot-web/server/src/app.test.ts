@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -11,6 +11,7 @@ import { io, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startApp } from './app.ts';
 import { readConfig } from './config.ts';
+import { readIdleMinutes } from './settings.ts';
 
 describe('server', () => {
   let stateFolder: string;
@@ -27,6 +28,7 @@ describe('server', () => {
       stateFolder,
       mapFolder: join(stateFolder, 'maps'),
       waypointFolder: join(stateFolder, 'waypoints'),
+      idleMinutes: 15,
     });
     socket = io(`http://127.0.0.1:${app.port}`);
     state = undefined;
@@ -109,5 +111,47 @@ describe('readConfig', () => {
     expect(() =>
       readConfig({ ROBOT_WEB_ROBOT: 'ros', ROBOT_WEB_STATE_FOLDER: '/tmp' }),
     ).toThrow('only for the simulated robot');
+  });
+});
+
+describe('readIdleMinutes', () => {
+  let folder: string;
+  const write = (name: string, contents: string) => {
+    const file = join(folder, name);
+    writeFileSync(file, contents);
+    return file;
+  };
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'robot-web-test-'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    rmSync(folder, { recursive: true, force: true });
+    vi.restoreAllMocks();
+  });
+
+  it('takes the template value, unless the robot has its own', () => {
+    expect(readIdleMinutes(null)).toBe(15);
+    expect(readIdleMinutes(join(folder, 'missing.json'))).toBe(15);
+    expect(
+      readIdleMinutes(write('own.json', '{"idleTimeoutInMinutes": 0}')),
+    ).toBe(0);
+    expect(readIdleMinutes(write('other.json', '{"robotName": "x"}'))).toBe(15);
+  });
+
+  it('falls back to the template if the file is broken', () => {
+    expect(readIdleMinutes(write('bad.json', '{'))).toBe(15);
+    expect(
+      readIdleMinutes(write('neg.json', '{"idleTimeoutInMinutes": -1}')),
+    ).toBe(15);
+    expect(console.error).toHaveBeenCalledTimes(2);
+  });
+
+  it('can be set for tests', () => {
+    expect(readConfig({ ROBOT_WEB_IDLE_MINUTES: '0.1' }).idleMinutes).toBe(0.1);
+    expect(() => readConfig({ ROBOT_WEB_IDLE_MINUTES: 'x' })).toThrow(
+      'not 0 or more',
+    );
   });
 });

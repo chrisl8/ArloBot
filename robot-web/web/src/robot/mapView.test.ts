@@ -18,6 +18,7 @@ const state: RobotState = {
   position: { x: 0, y: 0, heading: 0 },
   navigation: null,
   map: { loaded: null, task: null, result: null },
+  idle: { minutes: 15, pausedUntil: null, stopsAt: null, lastStop: null },
 };
 const map: GridMap = {
   width: 1,

@@ -7,6 +7,7 @@ import {
   type ServerToClientEvents,
 } from '@robot-web/shared';
 import { Server } from 'socket.io';
+import type { IdleTimeout } from '../brain/IdleTimeout.ts';
 import type { Drive } from '../robot/Drive.ts';
 import type { EmergencyStop } from '../robot/EmergencyStop.ts';
 import type { MapControl } from '../robot/MapControl.ts';
@@ -46,6 +47,7 @@ export class Gateway {
   readonly #rosControl: RosControl;
   readonly #sensorFeed: SensorFeed;
   readonly #shutDown: ShutDown;
+  readonly #idleTimeout: IdleTimeout;
   readonly #sendTimer: NodeJS.Timeout;
 
   constructor(
@@ -60,6 +62,7 @@ export class Gateway {
     rosControl: RosControl,
     sensorFeed: SensorFeed,
     shutDown: ShutDown,
+    idleTimeout: IdleTimeout,
   ) {
     this.#emergencyStop = emergencyStop;
     this.#drive = drive;
@@ -69,6 +72,7 @@ export class Gateway {
     this.#rosControl = rosControl;
     this.#sensorFeed = sensorFeed;
     this.#shutDown = shutDown;
+    this.#idleTimeout = idleTimeout;
     this.#io = new Server(http, {
       serveClient: false,
       // The defaults take 45 seconds to notice a lost connection,
@@ -151,6 +155,7 @@ export class Gateway {
     if (!command.success) {
       return { ok: false, reason: 'The server does not know this command' };
     }
+    this.#idleTimeout.browserActive();
     try {
       return await this.#run(browser, command.data);
     } catch (error) {
@@ -201,6 +206,8 @@ export class Gateway {
         );
       case 'deleteWaypoint':
         return this.#waypointControl.delete(command.map, command.name);
+      case 'pauseIdleTimeout':
+        return this.#idleTimeout.pause(command.paused);
       case 'setLed':
         return this.#sensorFeed.setLed(command.led, command.on);
     }

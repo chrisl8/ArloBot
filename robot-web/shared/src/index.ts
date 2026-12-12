@@ -244,6 +244,21 @@ export type MapStatus = z.infer<typeof mapStatusSchema>;
 export const isReplacingMap = ({ task }: MapStatus): boolean =>
   task !== null && task !== 'saving';
 
+/**
+ * Stops ROS after some minutes without driving. All times are in the server's clock, like `time`.
+ */
+export const idleTimeoutSchema = z.object({
+  /** How long without driving, from idleTimeoutInMinutes. 0 means never. */
+  minutes: z.number(),
+  /** Until this time, or until somebody switches it back on. Null if it isn't paused. */
+  pausedUntil: z.number().nullable(),
+  /** When ROS will be stopped. Null while ROS isn't running, a job or trip goes on, or it is paused. */
+  stopsAt: z.number().nullable(),
+  /** When it last stopped ROS. */
+  lastStop: z.number().nullable(),
+});
+export type IdleTimeoutState = z.infer<typeof idleTimeoutSchema>;
+
 /** In all of this, null means "unknown": the robot is not reporting it right now. */
 export const robotStateSchema = z.object({
   /** When the server sent this, in ms by its own clock. Drive commands return it. */
@@ -266,6 +281,7 @@ export const robotStateSchema = z.object({
   /** The trip that is going on, or how the last one ended. */
   navigation: navigationSchema.nullable(),
   map: mapStatusSchema,
+  idle: idleTimeoutSchema,
 });
 export type RobotState = z.infer<typeof robotStateSchema>;
 
@@ -334,6 +350,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     map: nameSchema,
     name: nameSchema,
   }),
+  /** Keep ROS running however long nobody drives, for 2 hours after the last command. */
+  z.strictObject({ type: z.literal('pauseIdleTimeout'), paused: z.boolean() }),
   z.strictObject({
     type: z.literal('setLed'),
     led: z.int().min(0).max(31),

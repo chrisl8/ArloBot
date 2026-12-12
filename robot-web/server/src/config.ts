@@ -1,5 +1,6 @@
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { readIdleMinutes } from './settings.ts';
 
 export interface Config {
   robot: 'simulated' | 'ros';
@@ -9,6 +10,20 @@ export interface Config {
   stateFolder: string;
   mapFolder: string;
   waypointFolder: string;
+  /** Stop ROS after this long without driving. 0 means never. */
+  idleMinutes: number;
+}
+
+function idleMinutesFromEnv(env: NodeJS.ProcessEnv): number | undefined {
+  const raw = env.ROBOT_WEB_IDLE_MINUTES;
+  if (raw === undefined) {
+    return undefined;
+  }
+  const minutes = Number(raw);
+  if (raw.trim() === '' || !Number.isFinite(minutes) || minutes < 0) {
+    throw new Error(`ROBOT_WEB_IDLE_MINUTES is not 0 or more: ${raw}`);
+  }
+  return minutes;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv): Config {
@@ -19,6 +34,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   const host = env.ROBOT_WEB_HOST ?? '127.0.0.1';
   const robot = env.ROBOT_WEB_ROBOT ?? 'simulated';
   const realFolder = join(homedir(), '.arlobot');
+  const idleFromEnv = idleMinutesFromEnv(env);
 
   if (robot === 'ros') {
     if (env.ROBOT_WEB_STATE_FOLDER !== undefined) {
@@ -33,6 +49,9 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
       stateFolder: join(realFolder, 'status'),
       mapFolder: join(realFolder, 'rosmaps'),
       waypointFolder: join(realFolder, 'waypoints'),
+      idleMinutes:
+        idleFromEnv ??
+        readIdleMinutes(join(realFolder, 'personalDataForBehavior.json')),
     };
   }
   if (robot !== 'simulated') {
@@ -54,5 +73,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     stateFolder,
     mapFolder: join(stateFolder, 'maps'),
     waypointFolder: join(stateFolder, 'waypoints'),
+    idleMinutes: idleFromEnv ?? readIdleMinutes(null),
   };
 }

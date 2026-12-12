@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import express from 'express';
+import { IdleTimeout } from './brain/IdleTimeout.ts';
 import type { Config } from './config.ts';
 import { Gateway } from './gateway/Gateway.ts';
 import { simulatorRoutes } from './gateway/simulatorRoutes.ts';
@@ -59,6 +60,12 @@ export async function startApp(config: Config) {
     state,
     emergencyStop,
   );
+  const idleTimeout = new IdleTimeout(
+    robot,
+    state,
+    rosControl,
+    config.idleMinutes,
+  );
   const shutDown = new ShutDown(
     robot instanceof SimulatedRobot
       ? new SimulatedComputer()
@@ -90,6 +97,7 @@ export async function startApp(config: Config) {
     rosControl,
     sensorFeed,
     shutDown,
+    idleTimeout,
   );
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
@@ -102,6 +110,7 @@ export async function startApp(config: Config) {
     port: (http.address() as AddressInfo).port,
     async close() {
       await gateway.close(); // Also closes the HTTP server
+      idleTimeout.close();
       rosControl.close();
       mapControl.close();
       waypointControl.close();

@@ -36,6 +36,7 @@ describe('driveView', () => {
     position: null,
     navigation: null,
     map: { loaded: null, task: null, result: null },
+    idle: { minutes: 15, pausedUntil: null, stopsAt: null, lastStop: null },
   };
 
   it('only allows driving when the robot says that it is not stopped', () => {

@@ -253,6 +253,10 @@ export class RosRobot
           angular: twist.angular.z,
         }),
     );
+    // What twist_mux passes on, from every source of speeds.
+    this.#subscribe('geometry_msgs/msg/Twist', '/cmd_vel', z.unknown(), () =>
+      this.emit('commanded'),
+    );
     this.#subscribe('std_msgs/msg/Bool', STOP_TOPIC, boolSchema, ({ data }) =>
       this.emit('stopActive', data),
     );

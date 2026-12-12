@@ -5,10 +5,8 @@
  */
 const webModel = require('../webModel');
 const webModelFunctions = require('../webModelFunctions');
-const personalData = require('../personalData');
 const robotModel = require('../robotModel');
 const speechEngine = require('../speechEngine');
-const getCmdVelIdleTime = require('../getCmdVelIdleTime');
 
 const publishRobotURL = require('../publishRobotURL');
 
@@ -45,18 +43,9 @@ async function polling() {
     robotModel.usbRelay.updateAllRelayState();
   }
 
-  // Idle timer to shut off robot when left unattended
+  // Stopping ROS when nobody has driven for idleTimeoutInMinutes is done by robot-web now,
+  // which can also pause it. See robot-web/server/src/brain/IdleTimeout.ts.
   // NOTE: The handlePowerWithoutROS behavior deals with power when ROS isn't running.
-  if (
-    webModel.ROSisRunning &&
-    webModel.idleTimeout &&
-    personalData.idleTimeoutInMinutes > 0 &&
-    getCmdVelIdleTime() > personalData.idleTimeoutInMinutes
-  ) {
-    console.log('ROS Idle shutdown.');
-    webModelFunctions.scrollingStatusUpdate('ROS Idle shutdown.');
-    webModelFunctions.update('shutdownRequested', true);
-  }
 
   // After 2 hours turn on the idle timer again.
   const dateNow = new Date();
