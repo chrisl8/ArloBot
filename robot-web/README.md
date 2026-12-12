@@ -2,7 +2,7 @@
 
 The new web interface for the robot. It will replace `node/` and `website/`. Until then the robot runs both.
 
-It works with a simulated robot and the real one. It has STOP and Resume, starting and stopping ROS (on the Diagnostics screen), the status strip, and the Drive, Map and Diagnostics screens, with a Sensors tab on Diagnostics. Tasks is a placeholder.
+It works with a simulated robot and the real one. It has STOP and Resume, starting and stopping ROS (on the Diagnostics screen), the status strip, and the Drive, Map, Tasks and Diagnostics screens, with a Sensors tab on Diagnostics.
 
 **The real robot has not driven to a place on the map yet.** The tests for that are listed in `REVIVAL_NOTES.md` at the top of the repository.
 
@@ -37,7 +37,7 @@ It runs beside the old web server, and both share STOP. There are two systemd us
 | `robot-web`  | This web server | Starts  | Starts again       |
 | `robot-base` | All of ROS      | No      | The page shows why |
 
-This page, the old site, `ros_start.sh` and `ros_kill.sh` all control the same `robot-base`, so it doesn't matter which of them started it. The old server stops ROS after 15 minutes without driving.
+This page, the old site, `ros_start.sh` and `ros_kill.sh` all control the same `robot-base`, so it doesn't matter which of them started it. This server stops ROS after some minutes without driving, whoever started it (see [Tasks](#tasks)). The old server no longer does that.
 
 ```bash
 systemctl --user status robot-web       # or start, stop, restart
@@ -58,10 +58,22 @@ slam_toolbox starts with a new map whenever ROS starts. Drive around, then save 
 - **Load** only uses a map and doesn't change it. The robot is assumed to be at Home, which is where the map was begun. If the lidar points don't line up with the walls, press "Wrong place?" and show where it is.
 - **Continue mapping** adds to the loaded map. Save it again to keep that.
 - **Waypoints** belong to a saved map, so save a new map before adding any.
-- An unsaved map is lost when ROS stops, also when the old server does that after 15 minutes without driving.
+- An unsaved map is lost when ROS stops, also when the idle timeout stops it.
 - A trip goes on if the browser disconnects. STOP, Cancel, the joystick and a normal stop of this server end it. After a crash of the server it goes on, and can be cancelled when the server is back.
 
 Maps are in `~/.arlobot/rosmaps/` and waypoints in `~/.arlobot/waypoints/<map>.json`.
+
+## Tasks
+
+A **job** sends the robot from waypoint to waypoint of the loaded map by itself. Only one runs at a time, and the server runs it, so it goes on without a browser.
+
+- **Wander** goes to a random waypoint, waits, and does that again until it is ended. It never picks the place it just left, or one within 0.3 m of the robot. It needs 2 waypoints, and Home counts as one.
+- **Patrol** visits the waypoints chosen on the Tasks screen in that order, waiting at each, once or over and over. A waypoint deleted meanwhile is skipped. The browser remembers the list for each map.
+- **Go home when idle** is a switch. When nobody has driven and no trip or job has gone on for the set minutes, the robot goes to Home once. It does nothing if the robot is within 0.3 m of Home already. It is off whenever the server starts, and it switches itself off if a trip home fails.
+
+A job ends for good, with the reason on the Tasks screen, on STOP, anything else that means the robot may not move (such as ROS stopping), driving, Go or Cancel on the Map screen, Cancel on the Tasks screen, a change of map, or a trip that fails. Resume doesn't continue it. While a job runs, the Map screen shows its step.
+
+The **idle timeout** stops ROS, as Stop ROS does, after `idleTimeoutInMinutes` (in `~/.arlobot/personalDataForBehavior.json`, 15 in the template) without a speed command. Every speed command counts, from this page, the Xbox controller or Nav2. It doesn't count while ROS isn't running or while a job or trip goes on. `0` switches it off. It can be paused on the Tasks screen, and switches itself on again 2 hours after the last command from any browser. The setting is read when the server starts, so restart `robot-web` after changing it. For tests, `ROBOT_WEB_IDLE_MINUTES` overrides it, and takes fractions of a minute.
 
 ## Sensors
 
@@ -91,7 +103,7 @@ npm run e2e                      # browser tests, at phone and desktop size
 - `server/`: runs as TypeScript directly in Node, with no build step.
   - `robot/`: the robot behind one interface (`RobotAdapter`), the STOP rules, the robot's state, the service that runs ROS (`RosService`, `RosControl`), going to places (`Navigation`), and maps and waypoints (`MapControl`, `WaypointControl`, `MapFiles`). `RosRobot` is the real robot and `SimulatedRobot` the other.
   - `gateway/`: talks to browsers.
-  - `brain/`: will run tasks. It must not import from `gateway/`.
+  - `brain/`: jobs (`Jobs`) and the idle timeout (`IdleTimeout`). It must not import from `gateway/`.
 - `ros/`: `rclnodejs`, installed only on the robot.
 - `web/`: the React app.
 - `e2e/`: Playwright tests, run against the real server.
@@ -106,7 +118,7 @@ npm run e2e                      # browser tests, at phone and desktop size
 - Send one zero when driving ends and then nothing, or Nav2 can't drive.
 - The browser never queues a command while disconnected.
 - STOP and driving depend on what the robot reports (`rosConnected`), never on the state of the service (`ros`).
-- A goal is sent once, when somebody presses Go, and only if the robot may move. It is never sent again, also not after Resume. If the robot may no longer move, the goal is cancelled, also one that Nav2 accepts late.
+- A goal is sent once, when somebody presses Go or a job sends it, and only if the robot may move. It is never sent again, also not after Resume. If the robot may no longer move, the goal is cancelled, also one that Nav2 accepts late.
 - Anything that replaces the map or the position cancels navigation first, and goals are refused until it is done.
 - slam_toolbox repeats its last position if the lidar stops. Judge a position by the time inside it, not by its arrival.
 - slam_toolbox answers the same whether loading worked or not, and can say that it saved a map when it didn't. Wait for a position after loading, and check the files after saving.
@@ -114,6 +126,10 @@ npm run e2e                      # browser tests, at phone and desktop size
 - The browser sends names of maps, never paths.
 - The map, lidar and path are only received from ROS and sent to browsers while somebody looks at them.
 - Stopping ROS presses STOP first, and goes ahead even if the robot doesn't answer.
+- The robot drives by itself only after somebody presses Start on the Tasks screen, or switches on "Go home when idle". That switch is off whenever the server starts.
+- A job ends for good when the robot may no longer move, when somebody takes over (driving, Go, Cancel), when the map changes, and when a trip fails. Resume never continues a job, and no job retries a failed trip.
+- Every goal of a job goes through `Navigation`, with all its checks. Only the browser's state-age check is left out, because no browser sent it; `startJob` has that check instead.
+- The idle timeout never stops ROS while a job or trip goes on. After it asks for a stop, it waits until ROS has left running before it counts again.
 - Nothing may cover the STOP button, so ask questions in the page and not in a dialog.
 - Keep "ros" out of service names and of the arguments of anything that the server runs. `ros_kill.sh` kills every command with that in it.
 - The STOP button never moves and never turns into Resume. It acts on touch, because a second finger doesn't make a click.
