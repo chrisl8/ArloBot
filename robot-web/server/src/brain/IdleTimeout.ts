@@ -26,7 +26,7 @@ export class IdleTimeout {
   #lastBrowserActivity = performance.now();
   #paused = false;
   #lastStop: number | null = null;
-  #stopping = false;
+  #stopping: false | 'sending' | 'accepted' = false;
   #published = '';
   readonly #timer: NodeJS.Timeout;
   readonly #onCommanded = () => {
@@ -81,6 +81,9 @@ export class IdleTimeout {
   #check(): void {
     const now = performance.now();
     const { ros, navigation } = this.#state.get();
+    if (this.#stopping === 'accepted' && ros.status !== 'running') {
+      this.#stopping = false; // Its stop has begun
+    }
     if (
       ros.status !== 'running' ||
       this.#isBusy() ||
@@ -109,16 +112,19 @@ export class IdleTimeout {
   }
 
   async #stop(): Promise<void> {
-    this.#stopping = true;
+    this.#stopping = 'sending';
     this.#lastStop = performance.now();
     console.log(
       `Stopping ROS, because nobody has driven for ${this.#minutes} minutes.`,
     );
     const reply = await this.#rosControl.stop();
-    if (!reply.ok) {
+    if (reply.ok) {
+      // The reply only says that it was accepted. ROS still shows as running for a moment.
+      this.#stopping = 'accepted';
+    } else {
       console.error(`The idle timeout could not stop ROS: ${reply.reason}`);
+      this.#stopping = false;
     }
-    this.#stopping = false;
     this.#lastActivity = performance.now(); // If it failed, try again after the whole time
     this.#check();
   }

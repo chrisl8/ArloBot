@@ -62,6 +62,25 @@ it('stops ROS after the set time without driving, and not before', async () => {
   expect(stop).toHaveBeenCalledOnce();
 });
 
+it('shows no new countdown while ROS has yet to show that it is stopping', async () => {
+  // As on the robot: the reply comes first, and ROS shows as running for a moment.
+  stop.mockImplementation(() => {
+    setTimeout(() => rosIs('stopping'), 3000);
+    return Promise.resolve({ ok: true });
+  });
+  start(1);
+  await wait(MINUTE);
+  expect(stop).toHaveBeenCalledOnce();
+  for (let second = 0; second < 4; second++) {
+    expect(state.get().idle.stopsAt).toBeNull();
+    await wait(1000);
+  }
+  rosIs('stopped');
+  rosIs('running');
+  await wait(1000);
+  expect(state.get().idle.stopsAt).not.toBeNull();
+});
+
 it('counts again from every speed command', async () => {
   start();
   await wait(10 * MINUTE);
