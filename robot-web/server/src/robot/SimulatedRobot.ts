@@ -461,6 +461,7 @@ export class SimulatedRobot
 
   /** What slam_toolbox does */
   #useLidar(): void {
+    this.emit('lidar', !this.#controls.lidarSilent);
     if (this.#controls.lidarSilent) {
       return;
     }

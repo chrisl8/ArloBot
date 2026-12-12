@@ -30,3 +30,23 @@ it('still says whether ROS is running without the service', () => {
     });
   }
 });
+
+it('says that the lidar is missing while ROS otherwise runs', () => {
+  const ros: Ros = { status: 'running', log: [] };
+  expect(rosView({ ros, rosConnected: true, lidar: false })).toMatchObject({
+    label: 'No lidar',
+    tone: 'danger',
+    canStop: true,
+  });
+  expect(rosView({ ros, rosConnected: true, lidar: null }).label).toBe(
+    'ROS running',
+  );
+  // It is not the main problem then.
+  expect(
+    rosView({
+      ros: { status: 'notResponding', log: [] },
+      rosConnected: true,
+      lidar: false,
+    }).label,
+  ).toBe('ROS not responding');
+});

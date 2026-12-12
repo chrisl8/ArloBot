@@ -57,8 +57,22 @@ const views: Record<
   },
 };
 
+export const NO_LIDAR_TEXT =
+  "The lidar is not running, so the robot can't find its position on the map. Stop ROS and start it again";
+
 /** Decides what the page says about ROS, and whether it can be started or stopped. */
-export function rosView({
+export function rosView(
+  state: Pick<RobotState, 'ros' | 'rosConnected'> &
+    Partial<Pick<RobotState, 'lidar'>>,
+): RosView {
+  const view = serviceView(state);
+  // A failed lidar is easy to miss: everything else works.
+  return state.rosConnected && state.lidar === false && view.tone === 'ok'
+    ? { ...view, label: 'No lidar', tone: 'danger', text: NO_LIDAR_TEXT }
+    : view;
+}
+
+function serviceView({
   ros,
   rosConnected,
 }: Pick<RobotState, 'ros' | 'rosConnected'>): RosView {

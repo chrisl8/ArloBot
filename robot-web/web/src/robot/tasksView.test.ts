@@ -18,6 +18,7 @@ const state: RobotState = {
   status: null,
   speed: null,
   position: home,
+  lidar: true,
   navigation: null,
   map: { loaded: { name: 'house', mode: 'using' }, task: null, result: null },
   idle: { minutes: 15, pausedUntil: null, stopsAt: null, lastStop: null },

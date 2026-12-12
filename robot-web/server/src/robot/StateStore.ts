@@ -26,6 +26,7 @@ const STOP_TIMEOUT_MS = 4000;
  */
 export class StateStore extends EventEmitter<{ change: [] }> {
   #rosConnected = false;
+  #lidar: boolean | null = null;
   #stopRequested = false;
   #navigation: NavigationState | null = null;
   #map: MapStatus = { loaded: null, task: null, result: null };
@@ -56,6 +57,12 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     robot.on('speed', (speed) => this.#speed.set(speed));
     robot.on('position', (position) => this.#position.set(position));
     robot.on('stopActive', (active) => this.#stopConfirmed.set(active));
+    robot.on('lidar', (running) => {
+      if (running !== this.#lidar) {
+        this.#lidar = running;
+        this.#changed();
+      }
+    });
     robot.on('connection', (connected) => {
       this.#rosConnected = connected;
       if (!connected) {
@@ -119,6 +126,7 @@ export class StateStore extends EventEmitter<{ change: [] }> {
       status: this.#status.value,
       speed: this.#speed.value,
       position: this.#position.value,
+      lidar: this.#rosConnected ? this.#lidar : null,
       navigation: this.#navigation,
       map: this.#map,
       idle: this.#idle,
@@ -138,5 +146,6 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     this.#speed.clear();
     this.#position.clear();
     this.#stopConfirmed.clear();
+    this.#lidar = null;
   }
 }

@@ -19,6 +19,7 @@ let listeners: Map<string, (message: unknown) => void>;
 let clients: Map<string, ReturnType<typeof fakeClient>>;
 let stopClient: ReturnType<typeof fakeClient>;
 let cancelClient: ReturnType<typeof fakeClient>;
+let controllerCancelClient: ReturnType<typeof fakeClient>;
 let calls: [service: string, request: unknown][];
 let sendGoal: ReturnType<
   typeof vi.fn<
@@ -30,6 +31,7 @@ let sendGoal: ReturnType<
 >;
 let navigatorAvailable: boolean;
 let navigatorPublishers: number;
+let scanPublishers: number;
 let publish: ReturnType<typeof vi.fn<(message: object) => void>>;
 let publishers: number;
 let robot: RosRobot;
@@ -141,6 +143,7 @@ beforeEach(() => {
   sendGoal = vi.fn();
   navigatorAvailable = true;
   navigatorPublishers = 1;
+  scanPublishers = 1;
   publish = vi.fn<(message: object) => void>();
   publishers = 0;
   robot = new RosRobot({
@@ -165,7 +168,11 @@ beforeEach(() => {
         };
       },
       countPublishers: (topic) =>
-        topic === STOP_TOPIC ? publishers : navigatorPublishers,
+        topic === STOP_TOPIC
+          ? publishers
+          : topic === '/scan'
+            ? scanPublishers
+            : navigatorPublishers,
       spin: () => {},
     },
     createActionClient: () => ({
@@ -183,6 +190,7 @@ beforeEach(() => {
   });
   stopClient = client('/emergency_stop');
   cancelClient = client('/navigate_to_pose/_action/cancel_goal');
+  controllerCancelClient = client('/follow_path/_action/cancel_goal');
   robot.start();
 });
 
@@ -235,20 +243,24 @@ it('sends stops with a time limit, and rejects unless the robot accepts', async 
   await expect(robot.setEmergencyStop(true)).rejects.toThrow('not running');
 });
 
-it('cancels every goal, and has nothing to cancel without Nav2', async () => {
+const everyGoal = {
+  goal_info: {
+    goal_id: { uuid: new Uint8Array(16) },
+    stamp: { sec: 0, nanosec: 0 },
+  },
+};
+
+it("cancels every goal, also the controller's, and has nothing to cancel without Nav2", async () => {
   await robot.cancelNavigation();
-  expect(cancelClient.sendRequestAsync).toHaveBeenCalledWith(
-    {
-      goal_info: {
-        goal_id: { uuid: new Uint8Array(16) },
-        stamp: { sec: 0, nanosec: 0 },
-      },
-    },
-    { timeout: 2000 },
-  );
-  cancelClient.isServiceServerAvailable.mockReturnValue(false);
+  for (const cancel of [cancelClient, controllerCancelClient]) {
+    expect(cancel.sendRequestAsync).toHaveBeenCalledWith(everyGoal, {
+      timeout: 2000,
+    });
+    cancel.isServiceServerAvailable.mockReturnValue(false);
+  }
   await robot.cancelNavigation();
   expect(cancelClient.sendRequestAsync).toHaveBeenCalledTimes(1);
+  expect(controllerCancelClient.sendRequestAsync).toHaveBeenCalledTimes(1);
 });
 
 it('publishes drive commands', () => {
@@ -416,6 +428,62 @@ it('says why a goal failed, or that it was cancelled', async () => {
   expect(await robot.navigate(goal, progress())).toEqual({
     status: 'cancelled',
   });
+});
+
+it('stops the controller when a trip fails, as it can drive on', async () => {
+  const arrived = fakeGoal();
+  sendGoal.mockResolvedValue(arrived.handle);
+  arrived.end('succeeded');
+  await robot.navigate(goal, progress());
+  expect(controllerCancelClient.sendRequestAsync).not.toHaveBeenCalled();
+
+  const failed = fakeGoal();
+  sendGoal.mockResolvedValue(failed.handle);
+  failed.end('aborted', { error_code: 102, error_msg: '' });
+  await robot.navigate(goal, progress());
+  expect(controllerCancelClient.sendRequestAsync).toHaveBeenCalledWith(
+    everyGoal,
+    { timeout: 2000 },
+  );
+
+  // Still a failure, with its reason, if that is not answered.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  controllerCancelClient.sendRequestAsync.mockRejectedValue(
+    new Error('timeout'),
+  );
+  const again = fakeGoal();
+  sendGoal.mockResolvedValue(again.handle);
+  again.end('aborted', { error_code: 102, error_msg: '' });
+  expect(await robot.navigate(goal, progress())).toMatchObject({
+    status: 'failed',
+    reason: 'Nav2 lost the position of the robot',
+  });
+});
+
+it('says that the lidar is missing, after giving it time to start', () => {
+  const lidar = vi.fn();
+  robot.on('lidar', lidar);
+  scanPublishers = 0;
+  publishers = 1;
+  vi.advanceTimersByTime(19_000);
+  expect(lidar).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1500);
+  expect(lidar.mock.calls).toEqual([[false]]);
+  scanPublishers = 1;
+  vi.advanceTimersByTime(500);
+  expect(lidar.mock.calls).toEqual([[false], [true]]);
+  // Once it was there, it is missing at once.
+  scanPublishers = 0;
+  vi.advanceTimersByTime(500);
+  expect(lidar.mock.calls).toEqual([[false], [true], [false]]);
+  // Nothing while propeller_node is gone, and the wait starts again after.
+  publishers = 0;
+  vi.advanceTimersByTime(60_000);
+  publishers = 1;
+  vi.advanceTimersByTime(19_000);
+  expect(lidar).toHaveBeenCalledTimes(3);
+  vi.advanceTimersByTime(1500);
+  expect(lidar).toHaveBeenCalledTimes(4);
 });
 
 it('rejects if Nav2 is missing or refuses the goal', async () => {

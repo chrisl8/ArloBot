@@ -33,6 +33,9 @@ const SERVICE_TIMEOUT_MS = 2000;
 const CONNECTION_CHECK_MS = 500;
 const STOP_TOPIC = '/emergency_stop_active';
 const GOAL_STATUS_TOPIC = '/navigate_to_pose/_action/status';
+const SCAN_TOPIC = '/scan';
+/** How long rplidar_node may take to appear after propeller_node. */
+const LIDAR_START_MS = 20_000;
 const GOAL_TIMEOUT_MS = 5000;
 /** Large maps can take a while on a Pi. */
 const MAP_FILE_TIMEOUT_MS = 30_000;
@@ -156,6 +159,7 @@ export class RosRobot
   readonly #ros: RosConnection;
   readonly #emergencyStop: RosClient;
   readonly #cancelGoal: RosClient;
+  readonly #cancelControllerGoal: RosClient;
   readonly #velocity: { publish(message: object): void };
   readonly #navigator: RosActionClient;
   readonly #getParameters: RosClient;
@@ -176,6 +180,9 @@ export class RosRobot
   /** Topics that sent something invalid, so that each is only logged once. */
   readonly #invalid = new Set<string>();
   #connected = false;
+  #lidar: boolean | null = null;
+  /** Since when the lidar has been missing while connected. */
+  #lidarMissingSince: number | null = null;
   #timer: NodeJS.Timeout | undefined;
 
   constructor(ros: RosConnection) {
@@ -189,6 +196,11 @@ export class RosRobot
     this.#cancelGoal = node.createClient(
       'action_msgs/srv/CancelGoal',
       '/navigate_to_pose/_action/cancel_goal',
+    );
+    // The controller drives each part of a trip, as a goal of its own.
+    this.#cancelControllerGoal = node.createClient(
+      'action_msgs/srv/CancelGoal',
+      '/follow_path/_action/cancel_goal',
     );
     // twist_mux prefers this to Nav2 until 0.5 seconds after the last message.
     this.#velocity = node.createPublisher(
@@ -326,19 +338,10 @@ export class RosRobot
   }
 
   async cancelNavigation(): Promise<void> {
-    if (!this.#cancelGoal.isServiceServerAvailable()) {
-      return; // Without Nav2 there is nothing to cancel.
-    }
-    // All zeros means every goal. Any answer will do, as having no goals can count as an error.
-    await this.#cancelGoal.sendRequestAsync(
-      {
-        goal_info: {
-          goal_id: { uuid: new Uint8Array(16) },
-          stamp: { sec: 0, nanosec: 0 },
-        },
-      },
-      { timeout: SERVICE_TIMEOUT_MS },
-    );
+    await Promise.all([
+      cancelEveryGoal(this.#cancelGoal),
+      cancelEveryGoal(this.#cancelControllerGoal),
+    ]);
   }
 
   async navigate(
@@ -379,9 +382,16 @@ export class RosRobot
     if (handle.isSucceeded()) {
       return { status: 'arrived' };
     }
-    return handle.isCanceled()
-      ? { status: 'cancelled' }
-      : { status: 'failed', reason: failureText(result) };
+    if (handle.isCanceled()) {
+      return { status: 'cancelled' };
+    }
+    // bt_navigator can give up on a trip that the controller goes on driving.
+    await cancelEveryGoal(this.#cancelControllerGoal).catch(
+      (error: unknown) => {
+        console.error('Unable to cancel the goal of the controller:', error);
+      },
+    );
+    return { status: 'failed', reason: failureText(result) };
   }
 
   async getLoadedMap(): Promise<LoadedMap> {
@@ -616,11 +626,41 @@ export class RosRobot
         this.emit('navigating', true);
       }
     }
+    this.#checkLidar();
     if (this.#ros.node.countPublishers(GOAL_STATUS_TOPIC) === 0) {
       for (const gone of this.#navigatorGone) {
         gone();
       }
       this.#setNavigating(false);
+    }
+  }
+
+  /** rplidar_node exits when the lidar fails to start, so it is enough to look for the node. */
+  #checkLidar(): void {
+    if (!this.#connected) {
+      this.#lidar = null;
+      this.#lidarMissingSince = null;
+      return;
+    }
+    if (this.#ros.node.countPublishers(SCAN_TOPIC) > 0) {
+      this.#lidarMissingSince = null;
+      this.#setLidar(true);
+      return;
+    }
+    this.#lidarMissingSince ??= Date.now();
+    // Once it was there, it is gone. Before that, it may still be starting.
+    if (
+      this.#lidar === true ||
+      Date.now() - this.#lidarMissingSince >= LIDAR_START_MS
+    ) {
+      this.#setLidar(false);
+    }
+  }
+
+  #setLidar(running: boolean): void {
+    if (running !== this.#lidar) {
+      this.#lidar = running;
+      this.emit('lidar', running);
     }
   }
 
@@ -641,4 +681,20 @@ export class RosRobot
       }
     });
   }
+}
+
+/** All zeros means every goal. Any answer will do, as having no goals can count as an error. */
+async function cancelEveryGoal(client: RosClient): Promise<void> {
+  if (!client.isServiceServerAvailable()) {
+    return; // Without Nav2 there is nothing to cancel.
+  }
+  await client.sendRequestAsync(
+    {
+      goal_info: {
+        goal_id: { uuid: new Uint8Array(16) },
+        stamp: { sec: 0, nanosec: 0 },
+      },
+    },
+    { timeout: SERVICE_TIMEOUT_MS },
+  );
 }

@@ -331,6 +331,8 @@ export const robotStateSchema = z.object({
   speed: speedSchema.nullable(),
   /** Where the robot is on the map. */
   position: poseSchema.nullable(),
+  /** The lidar's node is running. False if it is missing well after propeller_node started. */
+  lidar: z.boolean().nullable(),
   /** The trip that is going on, or how the last one ended. */
   navigation: navigationSchema.nullable(),
   map: mapStatusSchema,

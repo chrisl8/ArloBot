@@ -18,6 +18,8 @@ export interface RobotEvents {
   stopActive: [active: boolean];
   /** Where the robot is on the map. Never sent if it is only a repeat of an old position. */
   position: [position: Pose];
+  /** Whether the lidar is running. Only sent while connected, at least when it changes. */
+  lidar: [running: boolean];
   /** Somebody or something asked for a speed: /cmd_vel, whichever source it came from. */
   commanded: [];
   /** Nav2 has a goal, or no longer has one. */

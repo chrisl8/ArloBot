@@ -58,8 +58,9 @@ test('zooms, moves and shows the whole map again', async ({ page }) => {
 test('never shows an old position or map', async ({ page, robot }) => {
   await robot.control({ lidarSilent: true });
   await expect(
-    page.getByText("The robot doesn't know where it is"),
+    page.getByText('The lidar is not running', { exact: false }),
   ).toBeVisible();
+  await expect(page.getByLabel('Status')).toContainText('No lidar');
   await expect(position(page)).toHaveText('–');
   await robot.control({ lidarSilent: false });
   await expect(position(page)).toHaveText('0.0, 0.0 m, 0°');

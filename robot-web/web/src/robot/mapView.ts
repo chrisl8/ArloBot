@@ -7,6 +7,11 @@ import {
   type RobotState,
 } from '@robot-web/shared';
 import { driveView } from './driveView.ts';
+import { NO_LIDAR_TEXT } from './rosView.ts';
+
+/** Why the robot has no position, which is mostly when the lidar is missing. */
+export const noPositionText = (state: RobotState): string =>
+  state.lidar === false ? NO_LIDAR_TEXT : "The robot doesn't know where it is";
 
 export interface MapView {
   /** The server has the same rules, and has the last word. */
@@ -29,7 +34,7 @@ export function mapView(
       messages.push('Waiting for the map');
     }
     if (!state.position) {
-      messages.push("The robot doesn't know where it is");
+      messages.push(noPositionText(state));
     }
   }
   return {

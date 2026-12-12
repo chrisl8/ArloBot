@@ -34,6 +34,7 @@ describe('driveView', () => {
     status: null,
     speed: null,
     position: null,
+    lidar: null,
     navigation: null,
     map: { loaded: null, task: null, result: null },
     idle: { minutes: 15, pausedUntil: null, stopsAt: null, lastStop: null },

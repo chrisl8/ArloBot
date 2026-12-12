@@ -16,6 +16,7 @@ const state: RobotState = {
   status: null,
   speed: null,
   position: { x: 0, y: 0, heading: 0 },
+  lidar: true,
   navigation: null,
   map: { loaded: null, task: null, result: null },
   idle: { minutes: 15, pausedUntil: null, stopsAt: null, lastStop: null },
@@ -101,6 +102,16 @@ it('only blames ROS when it is not running', () => {
     position: null,
   };
   expect(mapView(true, stopped, null).messages).toEqual(['ROS is not running']);
+});
+
+it('blames a missing lidar for a missing position', () => {
+  const lost = { ...state, position: null };
+  expect(mapView(true, lost, map).messages).toContain(
+    "The robot doesn't know where it is",
+  );
+  expect(mapView(true, { ...lost, lidar: false }, map).messages).toContainEqual(
+    expect.stringContaining('The lidar is not running'),
+  );
 });
 
 it('says how far it is and why it failed', () => {

@@ -7,6 +7,7 @@ import {
   type RobotState,
 } from '@robot-web/shared';
 import { driveView } from './driveView.ts';
+import { noPositionText } from './mapView.ts';
 
 /** A time in the server's clock as a clock time here, such as 21:40. */
 export function clockTime(
@@ -65,7 +66,7 @@ export function startProblem(
     return 'Load a saved map first, on the Map screen';
   }
   if (!state.position) {
-    return "The robot doesn't know where it is";
+    return noPositionText(state);
   }
   if (isNavigating(state.navigation)) {
     return 'The robot is already going somewhere';
