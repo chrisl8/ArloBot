@@ -17,8 +17,14 @@ const message = (error: unknown) =>
 
 const refuse = (reason: string): CommandReply => ({ ok: false, reason });
 
+/** How a trip ended. */
+export type TripEnd = NavigationState & {
+  status: 'arrived' | 'cancelled' | 'failed';
+};
+
 interface Trip {
   goal: Pose;
+  onEnd?: (end: TripEnd) => void;
   accepted: boolean;
   cancelled: boolean;
   distance: number | null;
@@ -59,11 +65,26 @@ export class Navigation {
     if (!this.#state.canMove()) {
       return refuse('The robot is stopped or not answering');
     }
-    const { time, position, map } = this.#state.get();
-    const age = time - stateTime;
+    const age = this.#state.get().time - stateTime;
     if (age < 0 || age > MAX_STATE_AGE_MS) {
       return refuse('The connection is too slow. Press Go again');
     }
+    return this.#begin(goal);
+  }
+
+  /**
+   * A goal from a job, which somebody started on the page. No browser sent it, so its state can't be old.
+   * `onEnd` is called once, when the trip is over for certain, unless this server stops first.
+   */
+  goForJob(goal: Pose, onEnd: (end: TripEnd) => void): CommandReply {
+    return this.#begin(goal, onEnd);
+  }
+
+  #begin(goal: Pose, onEnd?: (end: TripEnd) => void): CommandReply {
+    if (!this.#state.canMove()) {
+      return refuse('The robot is stopped or not answering');
+    }
+    const { position, map } = this.#state.get();
     if (this.#isDriving()) {
       return refuse('Somebody is driving the robot');
     }
@@ -76,7 +97,13 @@ export class Navigation {
     if (!position) {
       return refuse("The robot doesn't know where it is");
     }
-    const trip = { goal, accepted: false, cancelled: false, distance: null };
+    const trip: Trip = {
+      goal,
+      onEnd,
+      accepted: false,
+      cancelled: false,
+      distance: null,
+    };
     this.#trip = trip;
     this.#publish();
     void this.#follow(trip);
@@ -135,13 +162,15 @@ export class Navigation {
     this.#trip = undefined;
     clearInterval(this.#repeatTimer);
     const cancelled = trip.cancelled && result.status !== 'arrived';
-    this.#last = {
+    const end: TripEnd = {
       goal: trip.goal,
       status: cancelled ? 'cancelled' : result.status,
       distance: null,
       reason: cancelled ? null : (result.reason ?? null),
     };
+    this.#last = end;
     this.#publish();
+    trip.onEnd?.(end);
   }
 
   #check(): void {

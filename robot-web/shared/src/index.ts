@@ -259,6 +259,59 @@ export const idleTimeoutSchema = z.object({
 });
 export type IdleTimeoutState = z.infer<typeof idleTimeoutSchema>;
 
+const waitSecondsSchema = z.int().min(0).max(3600);
+
+/** A job as somebody starts it on the Tasks screen. */
+export const jobSettingsSchema = z.discriminatedUnion('kind', [
+  /** Go to the map's waypoints in random order, until it is ended. */
+  z.strictObject({ kind: z.literal('wander'), waitSeconds: waitSecondsSchema }),
+  /** Go to these waypoints in this order. */
+  z.strictObject({
+    kind: z.literal('patrol'),
+    places: z.array(nameSchema).min(1).max(50),
+    repeat: z.boolean(),
+    waitSeconds: waitSecondsSchema,
+  }),
+]);
+export type JobSettings = z.infer<typeof jobSettingsSchema>;
+
+export const jobKindSchema = z.enum(['wander', 'patrol', 'goHome']);
+export type JobKind = z.infer<typeof jobKindSchema>;
+
+/** The job that goes on. Times are in the server's clock, like `time`. */
+export const jobSchema = z.object({
+  kind: jobKindSchema,
+  status: z.enum(['going', 'waiting']),
+  /** Where it is going, or waiting. */
+  place: nameSchema,
+  /** When it goes on to the next place. */
+  waitUntil: z.number().nullable(),
+  /** For a patrol: which of its places this is, from 0, and how many there are. */
+  step: z.int(),
+  steps: z.int().nullable(),
+  /** How many times a patrol has begun again from its first place, from 1. */
+  lap: z.int(),
+});
+export type Job = z.infer<typeof jobSchema>;
+
+export const jobResultSchema = z.object({
+  kind: jobKindSchema,
+  ok: z.boolean(),
+  text: z.string(),
+  /** In the server's clock. */
+  at: z.number(),
+});
+export type JobResult = z.infer<typeof jobResultSchema>;
+
+/** Go to Home after some minutes without driving. Off whenever the server starts. */
+export const goHomeSchema = z.object({
+  on: z.boolean(),
+  minutes: z.number(),
+  /** When it will leave, if nothing happens before. In the server's clock. */
+  startsAt: z.number().nullable(),
+});
+export type GoHome = z.infer<typeof goHomeSchema>;
+
 /** In all of this, null means "unknown": the robot is not reporting it right now. */
 export const robotStateSchema = z.object({
   /** When the server sent this, in ms by its own clock. Drive commands return it. */
@@ -282,6 +335,10 @@ export const robotStateSchema = z.object({
   navigation: navigationSchema.nullable(),
   map: mapStatusSchema,
   idle: idleTimeoutSchema,
+  job: jobSchema.nullable(),
+  /** How the last job ended. */
+  lastJob: jobResultSchema.nullable(),
+  goHome: goHomeSchema,
 });
 export type RobotState = z.infer<typeof robotStateSchema>;
 
@@ -349,6 +406,18 @@ export const commandSchema = z.discriminatedUnion('type', [
     type: z.literal('deleteWaypoint'),
     map: nameSchema,
     name: nameSchema,
+  }),
+  z.strictObject({
+    type: z.literal('startJob'),
+    job: jobSettingsSchema,
+    /** The time of the newest state that the browser has. */
+    stateTime: z.number(),
+  }),
+  z.strictObject({ type: z.literal('cancelJob') }),
+  z.strictObject({
+    type: z.literal('setGoHome'),
+    on: z.boolean(),
+    minutes: z.int().min(1).max(120),
   }),
   /** Keep ROS running however long nobody drives, for 2 hours after the last command. */
   z.strictObject({ type: z.literal('pauseIdleTimeout'), paused: z.boolean() }),

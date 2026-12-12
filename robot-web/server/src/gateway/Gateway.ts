@@ -8,6 +8,7 @@ import {
 } from '@robot-web/shared';
 import { Server } from 'socket.io';
 import type { IdleTimeout } from '../brain/IdleTimeout.ts';
+import type { Jobs } from '../brain/Jobs.ts';
 import type { Drive } from '../robot/Drive.ts';
 import type { EmergencyStop } from '../robot/EmergencyStop.ts';
 import type { MapControl } from '../robot/MapControl.ts';
@@ -48,6 +49,7 @@ export class Gateway {
   readonly #sensorFeed: SensorFeed;
   readonly #shutDown: ShutDown;
   readonly #idleTimeout: IdleTimeout;
+  readonly #jobs: Jobs;
   readonly #sendTimer: NodeJS.Timeout;
 
   constructor(
@@ -63,6 +65,7 @@ export class Gateway {
     sensorFeed: SensorFeed,
     shutDown: ShutDown,
     idleTimeout: IdleTimeout,
+    jobs: Jobs,
   ) {
     this.#emergencyStop = emergencyStop;
     this.#drive = drive;
@@ -73,6 +76,7 @@ export class Gateway {
     this.#sensorFeed = sensorFeed;
     this.#shutDown = shutDown;
     this.#idleTimeout = idleTimeout;
+    this.#jobs = jobs;
     this.#io = new Server(http, {
       serveClient: false,
       // The defaults take 45 seconds to notice a lost connection,
@@ -181,8 +185,13 @@ export class Gateway {
         return this.#shutDown.run();
       case 'drive':
         return this.#drive.drive(browser, command);
-      case 'navigate':
-        return this.#navigation.go(command);
+      case 'navigate': {
+        const reply = this.#navigation.go(command);
+        if (reply.ok) {
+          this.#jobs.personTookOver();
+        }
+        return reply;
+      }
       case 'cancelNavigation':
         return this.#navigation.cancel();
       case 'saveMap':
@@ -206,6 +215,12 @@ export class Gateway {
         );
       case 'deleteWaypoint':
         return this.#waypointControl.delete(command.map, command.name);
+      case 'startJob':
+        return this.#jobs.start(command.job, command.stateTime);
+      case 'cancelJob':
+        return this.#jobs.cancel();
+      case 'setGoHome':
+        return this.#jobs.setGoHome(command.on, command.minutes);
       case 'pauseIdleTimeout':
         return this.#idleTimeout.pause(command.paused);
       case 'setLed':

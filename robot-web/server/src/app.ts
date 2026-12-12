@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import express from 'express';
 import { IdleTimeout } from './brain/IdleTimeout.ts';
+import { Jobs } from './brain/Jobs.ts';
 import type { Config } from './config.ts';
 import { Gateway } from './gateway/Gateway.ts';
 import { simulatorRoutes } from './gateway/simulatorRoutes.ts';
@@ -66,6 +67,14 @@ export async function startApp(config: Config) {
     rosControl,
     config.idleMinutes,
   );
+  const jobs = new Jobs(
+    state,
+    navigation,
+    waypointControl,
+    robot,
+    () => drive.active,
+  );
+  idleTimeout.isBusy = () => jobs.busy;
   const shutDown = new ShutDown(
     robot instanceof SimulatedRobot
       ? new SimulatedComputer()
@@ -98,6 +107,7 @@ export async function startApp(config: Config) {
     sensorFeed,
     shutDown,
     idleTimeout,
+    jobs,
   );
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
@@ -111,6 +121,7 @@ export async function startApp(config: Config) {
     async close() {
       await gateway.close(); // Also closes the HTTP server
       idleTimeout.close();
+      jobs.close();
       rosControl.close();
       mapControl.close();
       waypointControl.close();

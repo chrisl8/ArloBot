@@ -1,7 +1,10 @@
 import { EventEmitter } from 'node:events';
 import type {
   ArloStatus,
+  GoHome,
   IdleTimeoutState,
+  Job,
+  JobResult,
   MapStatus,
   NavigationState,
   Pose,
@@ -33,6 +36,9 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     stopsAt: null,
     lastStop: null,
   };
+  #job: Job | null = null;
+  #lastJob: JobResult | null = null;
+  #goHome: GoHome = { on: false, minutes: 5, startsAt: null };
   readonly #simulated: boolean;
   readonly #changed = () => this.emit('change');
   readonly #status = new FreshValue<ArloStatus>(DATA_TIMEOUT_MS, this.#changed);
@@ -84,6 +90,13 @@ export class StateStore extends EventEmitter<{ change: [] }> {
     this.#changed();
   }
 
+  setJob(job: Job | null, lastJob: JobResult | null, goHome: GoHome): void {
+    this.#job = job;
+    this.#lastJob = lastJob;
+    this.#goHome = goHome;
+    this.#changed();
+  }
+
   /** Only move a robot that says it is not stopped. */
   canMove(): boolean {
     return (
@@ -109,6 +122,9 @@ export class StateStore extends EventEmitter<{ change: [] }> {
       navigation: this.#navigation,
       map: this.#map,
       idle: this.#idle,
+      job: this.#job,
+      lastJob: this.#lastJob,
+      goHome: this.#goHome,
     };
   }
 
