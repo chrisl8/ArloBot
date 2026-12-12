@@ -4,7 +4,7 @@ from launch.actions import EmitEvent, IncludeLaunchDescription, RegisterEventHan
 from launch.events import matches_action
 from launch.launch_description_sources import PythonLaunchDescriptionSource, AnyLaunchDescriptionSource
 from launch.substitutions import TextSubstitution, EnvironmentVariable
-from launch_ros.actions import LifecycleNode, Node, SetRemap, SetParametersFromFile, ComposableNodeContainer
+from launch_ros.actions import LifecycleNode, Node, SetRemap, ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
 from launch_ros.event_handlers import OnStateTransition
 from launch_ros.events.lifecycle import ChangeState
@@ -151,13 +151,17 @@ def generate_launch_description():
             remappings={('/cmd_vel', '/joy_vel')},
         ),
         SetRemap(src='/cmd_vel_out', dst='/cmd_vel'),
-        SetParametersFromFile(get_package_share_directory('arlobot_ros') + '/param/twist_mux_topics.yaml'),
-        SetParametersFromFile(get_package_share_directory('arlobot_ros') + '/param/twist_mux_locks.yaml'),
+        # Our files as twist_mux's launch arguments. Given any other way, twist_mux's own
+        # default files are loaded as well, and their joy_priority lock blocks Nav2.
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(get_package_share_directory(
                     'twist_mux'), 'launch/twist_mux_launch.py')
             ),
+            launch_arguments={
+                'config_topics': get_package_share_directory('arlobot_ros') + '/param/twist_mux_topics.yaml',
+                'config_locks': get_package_share_directory('arlobot_ros') + '/param/twist_mux_locks.yaml',
+            }.items(),
         ),
         # Lidar Node
         Node(

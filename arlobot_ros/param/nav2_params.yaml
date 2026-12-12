@@ -46,7 +46,9 @@ bt_navigator:
     robot_base_frame: base_link
     odom_topic: /odom
     bt_loop_duration: 10
-    default_server_timeout: 20
+    # How long to wait for a server such as the controller to accept a goal. The default of
+    # 20 ms is too short on the Pi: bt_navigator gave up while the controller drove on.
+    default_server_timeout: 1000
     wait_for_service_timeout: 1000
     action_server_result_timeout: 900.0
     navigators: ["navigate_to_pose", "navigate_through_poses"]

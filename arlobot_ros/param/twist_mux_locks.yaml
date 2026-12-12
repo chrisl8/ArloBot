@@ -21,7 +21,6 @@ twist_mux:
         topic   : stop_closing_loop
         timeout : 0.0
         priority: 200
-      joystick :
-        topic   : joy_priority
-        timeout : 0.0
-        priority: 100
+      # No lock on joy_priority: twist_mux's own launch file starts joystick_relay, which
+      # publishes joy_priority True from the start, so that lock blocked Nav2 (nav_vel,
+      # priority 10) all the time. The joystick (joy_vel) already beats Nav2 by priority.
