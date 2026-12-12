@@ -19,6 +19,10 @@ type ButtonCommand = Extract<Command, { type: 'stop' | 'resume' }>;
 type RosCommand = Extract<Command, { type: 'startRos' | 'stopRos' }>;
 type LedCommand = Extract<Command, { type: 'setLed' }>;
 type ShutDownCommand = Extract<Command, { type: 'shutDown' }>;
+export type TaskCommand = Extract<
+  Command,
+  { type: 'startJob' | 'cancelJob' | 'setGoHome' | 'pauseIdleTimeout' }
+>;
 export type MapCommand = Extract<
   Command,
   {
@@ -96,7 +100,12 @@ socket.on('state', (raw) => {
 
 export async function request(
   command:
-    ButtonCommand | RosCommand | MapCommand | LedCommand | ShutDownCommand,
+    | ButtonCommand
+    | RosCommand
+    | MapCommand
+    | LedCommand
+    | ShutDownCommand
+    | TaskCommand,
 ): Promise<CommandReply> {
   try {
     return commandReplySchema.parse(

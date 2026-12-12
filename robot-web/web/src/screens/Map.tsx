@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { isNavigating, isReplacingMap, type Pose } from '@robot-web/shared';
 import { TriangleAlert } from 'lucide-react';
+import { Link } from 'react-router';
 import type { Point } from '@/robot/mapGeometry';
 import { currentWaypoints, mapView } from '@/robot/mapView';
+import { jobNames, jobText } from '@/robot/tasksView';
 import { useMap, useWatchMap } from '@/robot/useMap';
 import { useRobot } from '@/robot/useRobot';
 import { MapCanvas } from './MapCanvas';
@@ -83,6 +85,16 @@ export function Map() {
         </p>
       </div>
       <StartRos />
+      {state?.job && (
+        <p role="status" aria-label="Job" className="flex flex-wrap gap-x-2">
+          <span>
+            {jobNames[state.job.kind]}: {jobText(state.job, state)}
+          </span>
+          <Link to="/tasks" className="underline underline-offset-4">
+            Tasks
+          </Link>
+        </p>
+      )}
       {place ? (
         <PlacingPanel
           place={place}

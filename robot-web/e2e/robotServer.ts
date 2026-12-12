@@ -20,12 +20,14 @@ class RobotServer {
     this.url = `http://127.0.0.1:${port}`;
   }
 
-  async start(): Promise<void> {
+  /** `env` adds settings, such as ROBOT_WEB_IDLE_MINUTES. */
+  async start(env: Record<string, string> = {}): Promise<void> {
     this.#process = spawn(process.execPath, [main], {
       env: {
         ...process.env,
         ROBOT_WEB_PORT: String(this.#port),
         ROBOT_WEB_STATE_FOLDER: this.#folder,
+        ...env,
       },
       stdio: ['ignore', 'ignore', 'inherit'],
     });

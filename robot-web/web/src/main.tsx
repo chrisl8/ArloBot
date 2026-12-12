@@ -7,8 +7,8 @@ import { Layout } from './layout/Layout';
 import { Diagnostics } from './screens/Diagnostics';
 import { Drive } from './screens/Drive';
 import { Map } from './screens/Map';
-import { Placeholder } from './screens/Placeholder';
 import { Sensors } from './screens/Sensors';
+import { Tasks } from './screens/Tasks';
 
 const router = createBrowserRouter([
   {
@@ -24,12 +24,7 @@ const router = createBrowserRouter([
       },
       {
         path: '/tasks',
-        element: (
-          <Placeholder
-            title="Tasks"
-            text="Jobs such as patrols will be here, with their progress and a way to cancel them."
-          />
-        ),
+        element: <Tasks />,
       },
       { path: '/diagnostics', element: <Diagnostics /> },
       { path: '/diagnostics/sensors', element: <Sensors /> },
