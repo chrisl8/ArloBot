@@ -135,15 +135,38 @@ If something breaks, check here first to see whether one of these changes caused
     - **twist_mux blocked Nav2 all the time.** Nav2's speed reached `nav_vel`, but nothing came out on `/cmd_vel`. twist_mux's own launch file loaded its default config files on top of ours, and starts `joystick_relay`, which publishes `joy_priority` True (latched) from the start. The default "joystick" lock on that topic has priority 100, so it blocked navigation (10) and keyboard (90), but not the page (`tab_vel`) or the Xbox controller (`joy_vel`), both 100. `robot_launch.py` now passes our files as twist_mux's `config_topics` and `config_locks` arguments, and our locks file has no joystick lock. The joystick still beats Nav2 by priority.
     - **bt_navigator gave up while the controller drove on.** Its `default_server_timeout` of 20 ms was too short for the controller to accept each new path on the Pi, so the goal failed after about 1 s, while the controller kept driving until it "reached the goal" 1.2 s later. The page showed the trip as failed with the wheels still turning. Now 1000 ms. robot-web now also cancels the controller's `follow_path` goals after a failed trip, and with every cancel of navigation (STOP, Cancel, the joystick).
     - After both fixes, on blocks: three Gos of 0.5 m arrived (the position follows the wheel odometry, so a short goal is reached). STOP in a 2 m trip at 0.38 m/s had the wheels still within about 1 s, and Resume left them still. A wander reached Near, waited, and set off for Home.
-    - Still failing on blocks: trips that turn the robot end with "Nav2 lost the position of the robot", which is the controller's "Lookup would require extrapolation into the future" while slam_toolbox drops scans ("queue is full"). On blocks the wheels report a turn that the lidar doesn't see, so this may not happen on the floor. If it does, raise the local costmap's `transform_tolerance` (default 0.3 s).
+    - Still failing on blocks: trips that turn the robot end with "Nav2 lost the position of the robot", which is the controller's "Lookup would require extrapolation into the future" while slam_toolbox drops scans ("queue is full"). On blocks the wheels report a turn that the lidar doesn't see, so this may not happen on the floor. It did; see "Nav2 on the floor" below. Raising the local costmap's `transform_tolerance` (default 0.3 s) to 0.5 was not enough on its own.
     - The first ROS start after a reboot had no lidar: `rplidar_node` died with "Can not start scan: 80008002!" (a timeout), and every later start worked. Restart ROS if that happens. robot-web now shows "No lidar" when `rplidar_node` is missing 20 s after propeller_node appeared (or at once if it was there before), and the Map and Tasks screens give that as the reason for a missing position. Checked on twoflower by killing `rplidar_node`.
+
+- **Nav2 on the floor (2026-12-12).** A map of the test area (`test-12-12-a`, about 8 × 8 m) was made with the joystick, and the route below was driven between four waypoints by robot-web, first at 0.2 m/s and then at 0.5.
+  - **Most trips failed at first** with "Nav2 lost the position of the robot": the controller's "Lookup would require extrapolation into the future" for map→odom. slam_toolbox stamps map→odom with its last processed scan's time plus `transform_timeout`. It matches a scan after every 0.5 m or 0.5 rad, and on the Pi a match sometimes took 1.7 s; the stamp then fell behind the clock and the controller couldn't place its goal. A per-second monitor of the stamps against the clock (`/tf` and `/scan`, run on the robot) showed this.
+  - **The Pi was short of CPU.** The old Node server polled `/rosapi/get_param` through rosbridge non-stop, so rosapi took about 80% of a core and rosbridge 40%. It was stopped for the test (`pm2 stop Robot`); this is a reason to hurry step 7. The MPPI controller ran at 5-7 Hz of its 20.
+  - **Fixed, in `arlobot_ros/param/` (each setting has a comment):**
+    - slam_toolbox: `transform_timeout` 0.2 → 2.0; `correlation_search_space_resolution` 0.01 → 0.025; `max_laser_range` 20 → 12, because it also pads the matcher's grid on every side (16 million cells at 1 cm and 20 m, which is why `test-12-12-a.posegraph` is 19 MB).
+    - `correlation_search_space_dimension / correlation_search_space_resolution` must be an even whole number, which the docs don't say: 0.02 (25 cells) crashed slam_toolbox ("unable to get pointer in probability search"). Saved maps don't depend on these settings; the matcher is rebuilt on load (checked in the source and by loading `test-12-12-a`).
+    - Nav2: the controller at 10 Hz, MPPI with 28 steps of 0.1 s and 1000 samples, and the local costmap's `transform_tolerance` 0.5.
+  - **Results:**
+
+    | Settings | Trips arrived | Longest slam_toolbox stall |
+    |---|---|---|
+    | Old server running, `transform_timeout` 0.2 | none | — |
+    | Old server stopped, lighter MPPI, `transform_timeout` 0.5 | 3 of 8 | not measured |
+    | `transform_timeout` 1.0 | 9 of 14 | 1.5 s |
+    | `transform_timeout` 2.0 | 12 of 12 | 1.66 s |
+    | Plus 2.5 cm and 12 m, at 0.2 m/s | 12 of 12 | 0.75 s |
+    | The same at 0.5 m/s | 18 of 18 | 0.75 s |
+
+  - STOP during a moving trip (at 0.2 and at 0.5 m/s) had the wheels still within 1.5 s, and Resume left them still, three times.
+  - Arrival is within Nav2's `xy_goal_tolerance` of 0.25 m, so a stop 0.25 m short counts as arrived.
+  - Left as they are: the collision monitor stopped the robot twice for up to 0.23 s, when odometry from the Propeller arrived more than its 0.2 s `transform_tolerance` late (odometry sometimes comes 0.15-0.22 s apart). The loop-closure search (8 m) is now the largest cost in slam_toolbox. If stalls grow with bigger maps, shrink `loop_search_space_dimension` (it must also divide evenly).
+  - **Found for robot-web:** when slam_toolbox crashed while loading a map, the page still showed ROS running, with no map and no reason.
 
 ## To test when the robot can drive
 
-Nav2 has never driven this robot on the floor with the present settings. Keep the old server and site until these pass. Somebody stands near the MOTORS switch, and Nav2's speed is lowered from 0.5 to about 0.2 m/s for that run of ROS.
+Keep the old server and site until these pass. Somebody stands near the MOTORS switch. Steps 1 and 2 passed on 2026-12-12 (see "Nav2 on the floor" above).
 
-1. Drive around with the joystick and make a map of a room. Save it.
-2. A goal 1 m away. STOP on the way, then Resume: it must stay still.
+1. ~~Drive around with the joystick and make a map of a room. Save it.~~
+2. ~~A goal 1 m away. STOP on the way, then Resume: it must stay still.~~
 3. A goal further away, with Cancel on the way. Then one where the joystick is touched on the way.
 4. A goal behind an obstacle, and one that can't be reached.
 5. Restart ROS with the robot at Home, load the map and go to a waypoint. Then the same with the robot starting somewhere else.

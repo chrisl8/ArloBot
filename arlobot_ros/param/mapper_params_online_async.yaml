@@ -31,9 +31,15 @@ slam_toolbox:
     transform_publish_period: 0.02 #if 0 never publishes odometry
     map_update_interval: 5.0
     resolution: 0.05
-    max_laser_range: 20.0 #for rastering images
+    # Also pads the scan matcher's grid on every side (by max_laser_range / correlation_search_space_resolution
+    # cells), so a long range makes every match slower and every saved .posegraph bigger. The house needs far
+    # less than the A3's 25 m. Walls further away are drawn when the robot gets closer.
+    max_laser_range: 12.0 #for rastering images
     minimum_time_interval: 0.5
-    transform_timeout: 0.2
+    # map->odom is stamped with the last processed scan's time plus this. On the Pi, matching a scan sometimes
+    # takes over a second, and the stamp must stay ahead of the clock meanwhile, or Nav2's controller can't
+    # place its goal and aborts the trip ("extrapolation into the future"). 0.2 and 0.5 failed most trips.
+    transform_timeout: 2.0
     tf_buffer_duration: 30.0
     stack_size_to_use: 40000000 #// program needs a larger stack size to serialize large maps
     enable_interactive_mode: true
@@ -56,7 +62,11 @@ slam_toolbox:
 
     # Correlation Parameters - Correlation Parameters
     correlation_search_space_dimension: 0.5
-    correlation_search_space_resolution: 0.01
+    # The work for each match grows with 1 / resolution squared; 0.01 stalled slam_toolbox for up to 1.7 s on the
+    # Pi. 0.025 is half a map cell. correlation_search_space_dimension / this must be an EVEN whole number (the
+    # coarse search steps 2 cells): 0.5 / 0.02 = 25 crashes slam_toolbox with "unable to get pointer in
+    # probability search". Saved maps don't depend on it: the matcher is rebuilt from these settings on load.
+    correlation_search_space_resolution: 0.025
     correlation_search_space_smear_deviation: 0.1 
 
     # Correlation Parameters - Loop Closure Parameters
