@@ -105,7 +105,7 @@ export class EmergencyStop {
   }
 
   /**
-   * The old web server uses the same file for its own STOP and Resume.
+   * Others may create or remove the same file: a person, a script, or another program.
    * A file that we failed to save was never there, so it can't look like a Resume.
    */
   #followFile(): void {

@@ -278,13 +278,13 @@ PACKAGE_TO_INSTALL_LIST+=(openssh-server)
 PACKAGE_TO_INSTALL_LIST+=(python3-serial)
 # python3-serial - required for ROS to talk to the Propeller Activity Board
 PACKAGE_TO_INSTALL_LIST+=(expect)
-# expect - required to get 'unbuffer' which is required by node to spawn ROS commands and get real time stdout data
+# expect - provides 'unbuffer', used by make-map.sh and load-map.sh to get real time stdout from ROS
 # http://stackoverflow.com/a/11337310
 # http://linux.die.net/man/1/unbuffer
 
 # 2026 revival: These were removed as unused or for optional hardware not currently in use.
 # Add them back if the matching feature is revived:
-#   xvfb          - Cypress tests (Cypress is no longer installed on the robot)
+#   xvfb          - Cypress tests (cypress-tests/ has since been removed)
 #   moreutils     - sponge, only used by scripts/log-watcher.sh (log.io)
 #   imagemagick   - was for desktop screenshots for the website (saveScreenShotForWeb.js, since removed)
 #   fswebcam      - was for camera streaming to the website (removed, no camera)
@@ -446,33 +446,21 @@ fi
 nvm install --lts
 nvm alias default "lts/*"
 
-printf "\n${YELLOW}[Grabbing/Updating global dependencies for node packages]${NC}\n"
-printf "${LIGHTBLUE}You may get some errors here, that is normal. As long as things work, it is OK.$NC\n"
-cd
-printf "\n${YELLOW}[PM2 for running Robot service]$NC\n"
-npm install -g pm2
-# 2026 revival: log.io and log.io-file-input are no longer installed. Only scripts/log-watcher.sh used them.
-
-cd "${HOME}/ArloBot/node"
-printf "\n${YELLOW}[Grabbing node dependencies for scripts]${NC}\n"
-printf "${LIGHTBLUE}You may get some errors here, that is normal. As long as things work, it is OK.$NC\n"
-npm update
-
-cd "${HOME}/ArloBot/website"
-printf "\n${YELLOW}[Grabbing node dependencies for React website]${NC}\n"
-npm update
-printf "\n${YELLOW}[Building React website]${NC}\n"
-npm run build
-
-printf "\n${YELLOW}[Installing the new web interface and its services]${NC}\n"
+# 2026 revival: The old Node server (node/), its React website (website/), their Cypress tests and pm2
+# were removed. robot-web replaced them. It runs as the systemd user service robot-web.
+printf "\n${YELLOW}[Installing the web interface and its services]${NC}\n"
 "${HOME}/ArloBot/scripts/install_robot_web.sh"
-cd "${HOME}/ArloBot/website"
-
-# 2026 revival: Cypress (cypress-tests/) is no longer installed on the robot. Those tests are stale,
-# and if revived they should run from a dev machine against the robot, not on the Pi itself.
+cd "${HOME}/ArloBot"
 
 if [[ -e ${ARLO_HOME}/personalDataForBehavior.json ]]; then
-  node "${HOME}/ArloBot/node/personalData.js"
+  # Add any settings that are new in the template, keeping every value already set.
+  MERGED_PERSONAL_DATA=$(jq -s '.[0] * .[1]' "${HOME}/ArloBot/scripts/dotarlobot/personalDataForBehavior.json" "${ARLO_HOME}/personalDataForBehavior.json")
+  if [[ $(jq -S . <<<"${MERGED_PERSONAL_DATA}") != $(jq -S . "${ARLO_HOME}/personalDataForBehavior.json") ]]; then
+    cp "${ARLO_HOME}/personalDataForBehavior.json" "${ARLO_HOME}/personalDataForBehavior.json.bak"
+    echo "${MERGED_PERSONAL_DATA}" >"${ARLO_HOME}/personalDataForBehavior.json"
+    printf "\n${GREEN}New settings were added to ${RED}${ARLO_HOME}/personalDataForBehavior.json${GREEN}.${NC}\n"
+    printf "${GREEN}The old file is in ${ARLO_HOME}/personalDataForBehavior.json.bak${NC}\n"
+  fi
 else
   printf "\n"
   cp "${HOME}/ArloBot/scripts/dotarlobot/personalDataForBehavior.json" "${ARLO_HOME}/"
@@ -516,28 +504,23 @@ if ! (sudo -nl | grep modprobe >/dev/null) || ! (sudo -nl | grep "systemctl powe
   sudo chown root:root /etc/sudoers.d/arlobot_sudoers
 fi
 
-if ! (crontab -l >/dev/null 2>&1) || ! (crontab -l | grep startpm2 >/dev/null 2>&1); then
-  printf "\n${YELLOW}[Adding cron job to start web server on system reboot.]${NC}\n"
-  # https://stackoverflow.com/questions/4880290/how-do-i-create-a-crontab-through-a-script
-  # Append to any existing crontab instead of replacing it.
-  (
-    crontab -l 2>/dev/null || true
-    echo "@reboot ${HOME}/ArloBot/startpm2.sh > ${HOME}/crontab.log"
-  ) | crontab -
+# 2026 revival: Remove what started the old Node server, from robots that had it.
+if (crontab -l 2>/dev/null | grep startpm2 >/dev/null); then
+  printf "\n${YELLOW}[Removing the old web server's cron job.]${NC}\n"
+  crontab -l | grep -v startpm2 | crontab -
 fi
-
-printf "\n${LIGHT_PURPLE}[Flushing PM2 logs and starting/restarting web server.]${NC}\n"
-pm2 update
-pm2 flush
-if ! pm2 restart Robot; then
-  "${HOME}/ArloBot/startpm2.sh"
+if (command -v pm2 >/dev/null); then
+  printf "\n${YELLOW}[Removing the old web server from pm2.]${NC}\n"
+  pm2 delete Robot >/dev/null 2>&1 || true
+  pm2 kill >/dev/null 2>&1 || true
+  npm uninstall -g pm2 || true
 fi
 
 if [[ "${USER}" == chrisl8 ]]; then
   # NOTE: It is OK if this section "crashes" the script on a failure,
   # because it ONLY runs for me, not end users.
   # Special notices for the developer himself to keep his stuff up to date. =)
-  cd "${HOME}/ArloBot/node"
+  cd "${HOME}/ArloBot/robot-web"
   printf "\n${RED}[Hey ${USER} please make sure the below items are up to date!]${NC}\n"
   printf "\n${GREEN}[Hey ${USER} please make sure the below items are up to date!]${NC}\n"
   printf "\n${PURPLE}[Hey ${USER} please make sure the below items are up to date!]${NC}\n"
@@ -552,10 +535,7 @@ if [[ "${USER}" == chrisl8 ]]; then
   printf "\n${YELLOW}Checking for out of date global node modules:${NC}\n"
   npm outdated -g || true # Informational, do not crash  script
   printf "${YELLOW}Checking for out of date package node modules:${NC}\n"
-  printf "${YELLOW}in node/:${NC}\n"
-  npm outdated || true # Informational, do not crash  script
-  printf "${YELLOW}in website/:${NC}\n"
-  cd "${HOME}/ArloBot/website"
+  printf "${YELLOW}in robot-web/:${NC}\n"
   npm outdated || true # Informational, do not crash  script
   printf "${PURPLE}-------------------------------------------------------${NC}\n"
 
@@ -573,7 +553,7 @@ printf "\n${PURPLE}Anytime you want to update ArloBot code from the web you can 
 printf "\n${YELLOW}-----------------------------------${NC}\n"
 printf "${YELLOW}ALL DONE! REBOOT, EDIT FILES, AND START TESTING!${NC}\n\n"
 printf "${GREEN}Remember to edit the config files in ${HOME}/.arlobot${NC}\n\n"
-printf "${LIGHTCYAN}Go to ${LIGHTBLUE}http://$(node "${HOME}/ArloBot/node/ipAddress.js"):$(jq '.webServerPort' "${ARLO_HOME}/personalDataForBehavior.json")${LIGHTCYAN} to see the Arlobot web interface.${NC}\n"
+printf "${LIGHTCYAN}Go to ${LIGHTBLUE}http://$(hostname -I | awk '{ print $1 }'):8081${LIGHTCYAN} to see the Arlobot web interface.${NC}\n"
 printf "\n"
 printf "${GREEN}Look at README.md for testing ideas.${NC}\n"
 

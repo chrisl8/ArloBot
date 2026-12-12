@@ -19,8 +19,7 @@ if pgrep -f rplidar_node >/dev/null; then
   exit 0
 fi
 
-# Find the port directly rather than with find_RPLIDAR.sh, which needs node on
-# the PATH. Same USB ID that find_RPLIDAR.sh looks for.
+# Same USB ID that find_RPLIDAR.sh looks for.
 RPLIDAR_PORT=$(readlink -f /dev/serial/by-id/*CP2102_USB_to_UART_Bridge_Controller* 2>/dev/null | head -1)
 if ! [[ ${RPLIDAR_PORT} == /dev/* ]]; then
   echo "RPLIDAR not found."

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** The defaults for every robot, which each robot's own file overrides, as in node/personalData.js. */
+/** The defaults for every robot, which each robot's own file overrides, as the old Node server did. */
 export const TEMPLATE_FILE = join(
   import.meta.dirname,
   '../../../scripts/dotarlobot/personalDataForBehavior.json',

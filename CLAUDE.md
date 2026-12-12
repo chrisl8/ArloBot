@@ -9,9 +9,9 @@ ROS2 **Jazzy** (Ubuntu 24.04, Raspberry Pi 4) software for a Parallax Arlo robot
 ## Hard-coded path assumptions
 
 Code throughout the repo assumes these locations. Keep them in mind when editing or running anything:
-- Repo at `~/ArloBot` (e.g. `node/personalData.js`, `startpm2.sh`, `ros_rebuild.sh`). CI symlinks the workspace there.
+- Repo at `~/ArloBot` (e.g. `ros_rebuild.sh`, `install_robot_web.sh`, the systemd units). CI symlinks the workspace there.
 - ROS workspace at `~/ros2_ws`. `arlobot_ros`, `arlobot_interfaces` (and `~/rplidar_ros`, Slamtec's `ros2` branch; the apt `ros-jazzy-rplidar-ros` crashes on this A3) are **symlinked** into `~/ros2_ws/src/`, not copied.
-- Per-robot config in `~/.arlobot/`, chiefly `personalDataForBehavior.json`. The defaults/template are in `scripts/dotarlobot/personalDataForBehavior.json`. Node merges personal settings over these defaults, and shell scripts read the file with `jq`. New settings must be added to the template.
+- Per-robot config in `~/.arlobot/`, chiefly `personalDataForBehavior.json`. The defaults/template are in `scripts/dotarlobot/personalDataForBehavior.json`. robot-web merges personal settings over these defaults (`robot-web/server/src/settings.ts`), shell scripts read the file with `jq`, and the setup script adds new template keys to the personal file. New settings must be added to the template.
 - `scripts/` is added to `PATH` by the setup script. Scripts call each other by bare name (e.g. `ros_kill.sh`).
 
 ## Commands
@@ -22,23 +22,15 @@ ROS package build (from `~/ros2_ws`, after `source /opt/ros/jazzy/setup.bash`): 
 
 Run ROS: `scripts/ros_start.sh`. It starts the systemd user service `robot-base` (`systemd/`) and shows its log. The service runs `scripts/run_robot_base.sh`, which sources `scripts/ros_prep.sh`, which finds the USB ports and exports `personalDataForBehavior.json` values as env vars, then runs `ros2 launch arlobot_ros robot_launch.py`. The launch files read those env vars, so launching directly needs them set; the comment block at the top of `robot_launch.py` lists them. Stop with `scripts/ros_kill.sh`. It kills every command containing "ros", so keep that out of the names and arguments of things that must survive, such as the `robot-web` service. The log is `journalctl --user -u robot-base`.
 
-Node server (`node/`):
-- `npm test`: Jest, matching `**/*Spec.js` in `node/spec/`
-- Single test: `npx jest spec/waitSpec.js`
-- Tests need `~/.arlobot/personalDataForBehavior.json`, `~/.arlobot/rosmaps/` and `~/ArloBot` to exist. See `.github/workflows/node.js.yml` for the exact setup.
-- `node/tests/` holds manual scripts, not automated tests.
+Web interface (`robot-web/`): `npm ci`, then `npm run check`, `npm test` and `npm run e2e` (run all three before committing). Install or update it on the robot with `scripts/install_robot_web.sh`. Its log is `journalctl --user -u robot-web`.
 
-Website (`website/`, Vite + React 18 + reactstrap): `npm run build` (output in `website/build`, served by the Node server), `npm run dev`.
-
-Lint/format: ESLint (airbnb + prettier) and Prettier configs are in `node/` and `website/`; run `npx eslint .` / `npx prettier --check .` there. There are no lint npm scripts. The Python ROS code is formatted with Black.
+The Python ROS code is formatted with Black.
 
 Propeller firmware: `./Install_Propeller_Code.sh` builds the code with PropWare/PropGCC and flashes it. It is **x86_64 only** and refuses to run on the Pi. It also runs as a CI build test.
 
-Run the whole robot service: `startRobot.sh` (pm2 app "Robot" → `node/index.js`, config in `node/pm2Config.json`). Logs: `pm2 log`.
-
 ## Architecture
 
-Three cooperating layers, plus firmware, and a replacement web interface in progress:
+Firmware, ROS, and a web interface:
 
 1. **Propeller Activity Board firmware** (`PropellerCodeForArloBot/`, C, has `COLCON_IGNORE`). It drives the motors, reads the PING/IR sensors, and enforces safety (e.g. it won't move while `pluggedIn`). Per-robot `#define`s live in `~/.arlobot/per_robot_settings_for_propeller_c_code.h` (template in `dotfiles/`). `2ndBoardCode` is for an optional QuickStart sensor board.
 
@@ -48,13 +40,4 @@ Three cooperating layers, plus firmware, and a replacement web interface in prog
    - `arlobot_ros/arlobot.urdf` is **generated** from `urdf-xacro-source/*.xacro` by the setup script. Edit the xacro, not the URDF.
    - Serial protocol changes have to be made on both sides: the C firmware and the Python packet types. `checkPropellerCodeVersionNumber.py` guards against a version mismatch.
 
-3. **Node.js server** (`node/`, CommonJS), run under pm2 on the robot:
-   - `webModel.js` is the single state object pushed to browsers over socket.io (`webserver.js`, throttled emits). `robotModel.js` holds server-only state. Always mutate `webModel` through `webModelFunctions.js` so change events fire.
-   - `behave.js` is a simple polling loop that calls every behavior in `behaviors/` in order. A behavior returns `false` when it is busy, which short-circuits the rest of that loop iteration. Every behavior must be safe to call repeatedly and must contain its own logic for when to run.
-   - ROS is started, stopped and driven by running the shell scripts in `scripts/` through `LaunchScript.js`, so the web UI buttons and the CLI scripts share one code path. `rosInterface.js` talks to ROS through roslib over rosbridge (`ws://localhost:9090`) to watch topics and params.
-
-4. **Website** (`website/`): a React UI that receives `webModel` over socket.io from the Node server and also connects directly to rosbridge on port 9090 (`src/utils/RosService.jsx`).
-
-5. **`robot-web/`**: the replacement for `node/` and `website/`, in progress. It is a separate npm workspace (TypeScript, with a committed lockfile, so use `npm ci`) with STOP, driving, starting and stopping ROS, maps with waypoints and navigation, and some status so far. Navigation has not been tested with the real robot driving (see `REVIVAL_NOTES.md`). It runs against a simulated robot by default. On the robot it connects to ROS with rclnodejs (`robot-web/ros/`, installed only there) and runs as the systemd user service `robot-web`, on port 8081 (install or update it with `scripts/install_robot_web.sh`), next to `node/` and `website/`, which still do everything else. Both servers share `~/.arlobot/status/STOP`. Run `npm run check`, `npm test` and `npm run e2e` there before committing. Read `robot-web/README.md` first, especially "Rules to keep".
-
-`cypress-tests/` holds old E2E tests for the web UI (no npm test script). They are known to need updating.
+3. **`robot-web/`**: the web interface. It replaced the old Node server and React website (`node/`, `website/`, removed in December 2026; see `REVIVAL_NOTES.md`). It is a separate npm workspace (TypeScript, with a committed lockfile, so use `npm ci`) with STOP, driving, starting and stopping ROS, maps with waypoints and navigation, jobs, the idle timeout, sensors and status. It runs against a simulated robot by default. On the robot it connects to ROS with rclnodejs (`robot-web/ros/`, installed only there; there is no rosbridge) and runs as the systemd user service `robot-web`, on port 8081. It and `propeller_node` share `~/.arlobot/status/STOP`. Read `robot-web/README.md` first, especially "Rules to keep".

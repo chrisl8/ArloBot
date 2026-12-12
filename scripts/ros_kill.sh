@@ -18,7 +18,7 @@ done
 SCRIPTDIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 # echo "${SCRIPTDIR}" # For debugging
 
-# Not set when cron or pm2 started this.
+# Not set when cron or a service started this.
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 [[ -d ${XDG_RUNTIME_DIR} ]] || unset XDG_RUNTIME_DIR
 

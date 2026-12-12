@@ -3,7 +3,7 @@ Convenience Scripts
 
 These are scripts that are meant to make it easy to start up basic ROS functions on the robot without having to run dozens of roslaunch commands.  
 
-Many of these scripts are also used by the web site and the ROS nodes themselves to accomplish tasks. Using the same code makes testing easy.
+Some of these scripts are also used by the web interface (robot-web) and the systemd services. Using the same code makes testing easy.
 
 - kill_ros.sh - This will stop all ROS programs and reset everything.
 - start-arlobot-only.sh - This will start up just the ArloBot basic ROS package

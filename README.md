@@ -74,10 +74,7 @@ Until then, enjoy this for what it is, and understand that any commits you see w
      - Nothing else
  - Clean up unused convenience scripts
    - Make sure they all still work. Some might just not work anymore and should be removed.
- - Clean up unused bits of code in the node service
- - Clean up unused bits of code in the website
- - Fully test and make work the rest of the website and node code
- - Update cypress to test what is left and only what is left
+ - Finish `robot-web/`, which replaced the old Node server and website (see `REVIVAL_NOTES.md`)
  - Move all web bookmarks into relevant comments in my code or this Readme
  - Use vcgencmd get_throttled to detect and alarm on voltage and thermal issues
  - Monitor battery power from the activity board and alarm/act on low voltage
@@ -196,17 +193,9 @@ There is also the ability to send Test packets to the robot to check for serious
 Note that if you do the `r - Run speed test` there will be errors. It basically tests the ability for the code to slow down the transfer rate until the connection is stable, so errors will pop up as it attempts to go too fast and then backs off and retries. This is normal.  
 
 ## Quick Start of Entire Robot: ##
-The default install script will actually set up the robot website to start automatically on system boot.  
-You can see the status of this by running: `pm2 log`  
-You will even see the URL to use printed in the log output.
-
-If the Web Interface is not already running, you can start it by hand by running:
-```
-~/dev_ws/src/ArloBot/startRobot.sh
-```
-and point your web browser at the URL it gives you.
-
-If you use Ubuntu there should also be a desktop icon on the robot's desktop which you can run to do the same thing and bring up this web page on the robot itself.
+The install script sets up the web interface to start automatically on system boot, as the systemd user service `robot-web`.  
+Point your web browser at http://<robot_ip_address>:8081/  
+You can see its log with: `journalctl --user -u robot-web -f`
 
 ## RViz on Windows
 
@@ -425,22 +414,9 @@ Note that xBox 360 Controller operation is always live when ROS is running this 
 # Web Based Operation #
 
 Finally, the entire robot can be operated from the web.  
-The new web interface is at http://<robot_ip_address>:8081/ and can drive the robot, start and stop ROS, make, save and load maps, and send the robot to places on them (not yet tested with the real robot driving). See [robot-web/README.md](robot-web/README.md).  
-The rest of this section is about the old one, which it will replace.
+The web interface is at http://<robot_ip_address>:8081/ and can drive the robot, start and stop ROS, make, save and load maps, send the robot to places on them, and run jobs such as wandering or patrolling. It works well from a smartphone. See [robot-web/README.md](robot-web/README.md).
 
-Go to http://<robot_ip_address>:8080/
-
-All the basic robot operations are available.  
-- Use the Startup/Shutdown Panel to start ROS.
-- Use the Navigation Panel to:
-  - Make a new Map
-  - Load an existing Map
-  - Add waypoints to a map
-- Use the Remote Control Panel to control the robot from the website
-  - This works well from a smartphone
-- Explore all the other options. 
-
-The website uses the same scripts from above, so you can modify them, or the ROS files that they call, to modify how ROS operates.
+The web interface starts ROS with the same `robot-base` service as `ros_start.sh`, so you can modify the ROS files it calls to modify how ROS operates.
 
 Note that xBox 360 Controller operation is always live when ROS is running from the website.
 

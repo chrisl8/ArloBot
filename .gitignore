@@ -7,15 +7,7 @@
 /devel
 .idea
 src/CMakeLists.txt
-node/node_modules/
-node/build/
-website/xscreen.png
-website/xscreenOld.png
 server/node_modules/
-website/node_modules/
-website/typings/
-website/app/*.js
-website/app/*.js.map
 /mjpg-streamer
 PropellerCodeForArloBot/ROSInterfaceForArloBotWithDHB10.binary
 PropellerCodeForArloBot/ROSInterfaceForArloBotWithDHB10.elf
@@ -29,6 +21,3 @@ cmake-build-none/
 /PropellerCodeForArloBot/MotorResponseTesting/bin/
 /PropellerCodeForArloBot/ROSInterfaceForArloBot/bin/
 .eslintcache
-/cypress-tests/package-lock.json
-/node/package-lock.json
-/website/package-lock.json

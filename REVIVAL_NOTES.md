@@ -160,10 +160,20 @@ If something breaks, check here first to see whether one of these changes caused
   - Arrival is within Nav2's `xy_goal_tolerance` of 0.25 m, so a stop 0.25 m short counts as arrived.
   - Left as they are: the collision monitor stopped the robot twice for up to 0.23 s, when odometry from the Propeller arrived more than its 0.2 s `transform_tolerance` late (odometry sometimes comes 0.15-0.22 s apart). The loop-closure search (8 m) is now the largest cost in slam_toolbox. If stalls grow with bigger maps, shrink `loop_search_space_dimension` (it must also divide evenly).
   - **Found for robot-web:** when slam_toolbox crashed while loading a map, the page still showed ROS running, with no map and no reason.
+  - Follow-ups are under "Follow-ups" below.
+
+- **The old Node server and website were removed (2026-12-12).** Starting it ate the CPU that Nav2 needed (see above), and robot-web does everything twoflower used it for. Removed:
+  - `node/`, `website/`, `cypress-tests/`, `startRobot.sh`, `startpm2.sh`, `FullTestRoutine.MD` (it tested hardware and features long gone), and the `node.js.yml` and `react.js.yml` workflows.
+  - pm2. `setup-jazzy.sh` now removes the `startpm2.sh` cron job and the pm2 app from robots that had them, and uninstalls pm2. Node itself stays, for robot-web.
+  - rosbridge (and with it rosapi) from `robot_launch.py` and `package.xml`. robot-web uses rclnodejs; only the old server and website used port 9090.
+  - `textme.sh`, `tts.sh`, `rainbowCycleLCD.sh` (with `colorList.txt`) and `log-watcher.sh`, which only ran code in `node/`.
+  - `web_folder` and `webServerPort` from the settings template.
+  - The `find_*.sh` scripts used `node/UsbDevice.js`. They now call `scripts/find_usb_device.sh`, which does the same in bash with `udevadm` (checked on twoflower). `listMaps.sh` lists `~/.arlobot/rosmaps/*.posegraph`. Setup adds new template settings to `personalDataForBehavior.json` with `jq` instead of `node/personalData.js`, keeping a `.bak` of the old file when it changes.
+  - **Not replaced yet:** the old server stopped the lidar motor every 5 minutes while ROS was off (`handlePowerWithoutROS`). `robot_base_cleanup.sh` still stops it when ROS stops, but nothing stops it if it spins up on its own after a power-on or a USB reset. See "Follow-ups".
 
 ## To test when the robot can drive
 
-Keep the old server and site until these pass. Somebody stands near the MOTORS switch. Steps 1 and 2 passed on 2026-12-12 (see "Nav2 on the floor" above).
+Somebody stands near the MOTORS switch. Steps 1 and 2 passed on 2026-12-12 (see "Nav2 on the floor" above).
 
 1. ~~Drive around with the joystick and make a map of a room. Save it.~~
 2. ~~A goal 1 m away. STOP on the way, then Resume: it must stay still.~~
@@ -187,9 +197,42 @@ Keep the old server and site until these pass. Somebody stands near the MOTORS s
 
 ## CI
 
+- The `node.js.yml` and `react.js.yml` workflows were removed with `node/` and `website/`.
+
 - `.github/workflows/setup-jazzy.yml` now also runs on pushes to `revival`, and passes `ARLOBOT_BRANCH` so the script installs the pushed branch's code instead of always cloning `jazzy`.
 - `.github/workflows/robot-web.yml` checks and tests `robot-web/` on pushes to `jazzy` and `revival` and on pull requests, when it changes.
 
 ## Known risks not addressed yet
 
-- Node/website dependencies are unpinned (`package-lock.json` is gitignored and the script runs `npm update`), so each install gets whatever is newest within the semver ranges. `npm run build` for the website is the most likely thing to fail.
+## Follow-ups
+
+Findings to come back to. Nothing has been reported upstream.
+
+### slam_toolbox: what its docs don't say
+
+Found in the source (jazzy branch, `lib/karto_sdk/src/Mapper.cpp`; the robot runs 2.8.5) while tuning on the floor. Worth a docs PR upstream some day.
+
+- **`correlation_search_space_dimension / correlation_search_space_resolution` must be an even whole number**, and so must `loop_search_space_dimension / loop_search_space_resolution`. The coarse search steps 2 cells at a time, so an odd count walks off the grid. The check is an assert, which release builds leave out, so the only sign is "Mapper FATAL ERROR - unable to get pointer in probability search!" and a crash.
+- **`max_laser_range` sizes the matcher's grid**, not only which points are used. The grid is the search area plus `max_laser_range` on every side: at 1 cm and 20 m that is 4051 × 4051 cells, about 16 million. It is saved in the `.posegraph`, which is why `test-12-12-a.posegraph` was 19 MB.
+- **`transform_timeout` is not a timeout.** map→odom is stamped with the time of the last processed scan plus `transform_timeout`. When processing a scan takes longer than that, the stamp falls behind the clock, and Nav2 fails with "Lookup would require extrapolation into the future". It has to be longer than the longest stall.
+- **Saved maps don't depend on the search settings.** Loading a map rebuilds both matchers from the current parameters, so they can be changed without making a new map.
+- The other settings in `mapper_params_online_async.yaml` are upstream's defaults, which were chosen for a desktop. Only the three above were changed for the Pi.
+
+### Loop closure: more headroom
+
+- On each processed scan (every 0.5 m or 0.5 rad), slam_toolbox matches the scan to the previous ones and to every nearby chain, and then searches for a loop closure. The loop search (8 m at 0.05 m: 81 × 81 cells × 21 angles × about 1550 points, about 200 million lookups) is now the largest cost.
+- The longest stall on the floor was 0.75 s, and `transform_timeout` is 2.0, so there is room today, but a bigger map has more chains to match.
+- To try: `loop_search_space_dimension` 8.0 → 4.0 (the test area is 8 × 8 m), and/or `loop_search_space_resolution` 0.05 → 0.1 (8.0 / 0.1 = 80, even). Measure the stalls (the per-second map→odom age vs the clock) before and after, and check that loops still close when driving back to Home.
+- Also worth timing: `minimum_travel_distance` / `minimum_travel_heading` (more scans skipped means fewer matches), and whether the A3's 1800 points per scan could be thinned.
+
+### The collision monitor: revisit
+
+- It stopped the robot twice on the floor, for up to 0.23 s: "Robot to stop due to invalid source" when odometry was more than its `transform_tolerance` of 0.2 s late. It fails safe, but it makes the drive jerky.
+- Odometry comes from the Propeller's main loop, which has no fixed period, and sometimes arrives 0.15-0.22 s apart (about 8 Hz).
+- Decide whether the earlier choices were right: the 0.2 s tolerance against that odometry; one `FootprintApproach` polygon with `time_before_collision` 1.2 s and `min_points` 6, fed by the lidar only; and whether the PING and IR sensors should feed it (see the README's ROS2 ToDo). Making the firmware send odometry at a steady rate may be the better fix.
+
+### Other things noticed
+
+- **robot-web doesn't notice when slam_toolbox dies.** When it crashed while loading a map, the page showed ROS running with no map and no reason. It should say that slam_toolbox is missing, as it does for the lidar.
+- **The lidar motor while ROS is off.** The old server stopped it every 5 minutes; robot-web doesn't yet. Add that to robot-web (it can run `stop_rplidar_motor.sh`, which leaves the lidar alone while `rplidar_node` runs), or decide it isn't needed.
+- **Nav2's container exits with a segfault on Stop ROS** (exit codes −2 and −11 in the log). It is harmless so far, as everything has already stopped, but it hides real crashes in the log.

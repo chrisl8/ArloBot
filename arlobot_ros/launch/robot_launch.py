@@ -2,7 +2,7 @@ import os
 from launch import LaunchDescription
 from launch.actions import EmitEvent, IncludeLaunchDescription, RegisterEventHandler
 from launch.events import matches_action
-from launch.launch_description_sources import PythonLaunchDescriptionSource, AnyLaunchDescriptionSource
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import TextSubstitution, EnvironmentVariable
 from launch_ros.actions import LifecycleNode, Node, SetRemap, ComposableNodeContainer
 from launch_ros.descriptions import ComposableNode
@@ -100,13 +100,6 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
-        # Websocket bridge for web interface with Robot.
-        IncludeLaunchDescription(
-            AnyLaunchDescriptionSource(
-                os.path.join(get_package_share_directory(
-                    'rosbridge_server'), 'launch/rosbridge_websocket_launch.xml')
-            )
-        ),
         # Robot model publisher for RVIZ, etc.
         Node(
             package='robot_state_publisher',

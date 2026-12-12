@@ -9,6 +9,6 @@ SCRIPTDIR="$(cd -P "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # USB Relay Controller
 if [[ $(jq '.useUSBrelay' "${HOME}/.arlobot/personalDataForBehavior.json") == true ]]; then
   echo "Turning off all relays"
-  PATH="${PATH}:${HOME}/.nvm/current/bin" "${SCRIPTDIR}/switch_relay_name.sh" all off
+  "${SCRIPTDIR}/switch_relay_name.sh" all off
 fi
 exit 0

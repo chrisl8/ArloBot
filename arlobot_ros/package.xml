@@ -16,7 +16,6 @@
   <depend>std_srvs</depend>
   <depend>arlobot_interfaces</depend>
   <depend>twist_mux</depend>
-  <depend>rosbridge_server</depend>
   <depend>slam_toolbox</depend>
   <depend>nav2_bringup</depend>
   <depend>navigation2</depend>

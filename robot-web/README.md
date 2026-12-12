@@ -1,6 +1,6 @@
 # robot-web
 
-The new web interface for the robot. It will replace `node/` and `website/`. Until then the robot runs both.
+The web interface for the robot. It replaced the old Node server (`node/`) and website (`website/`), which were removed in December 2026. Stopping the lidar motor while ROS is off is the one job of theirs not done yet (see `REVIVAL_NOTES.md`).
 
 It works with a simulated robot and the real one. It has STOP and Resume, starting and stopping ROS (on the Diagnostics screen), the status strip, and the Drive, Map, Tasks and Diagnostics screens, with a Sensors tab on Diagnostics.
 
@@ -28,7 +28,7 @@ To run the built version, use `npm run build` and `npm start`, then open http://
 
 ## On the robot
 
-`setup-jazzy.sh` installs it. To update only this, run `git pull` and then `install_robot_web.sh`, which takes some minutes and doesn't need sudo. Then open port 8081 on the robot. There is no login, so anybody on the network can drive the robot, as with the old site.
+`setup-jazzy.sh` installs it. To update only this, run `git pull` and then `install_robot_web.sh`, which takes some minutes and doesn't need sudo. Then open port 8081 on the robot. There is no login, so anybody on the network can drive the robot.
 
 It runs beside the old web server, and both share STOP. There are two systemd user services, in `systemd/` at the top of the repository:
 
@@ -37,7 +37,7 @@ It runs beside the old web server, and both share STOP. There are two systemd us
 | `robot-web`  | This web server | Starts  | Starts again       |
 | `robot-base` | All of ROS      | No      | The page shows why |
 
-This page, the old site, `ros_start.sh` and `ros_kill.sh` all control the same `robot-base`, so it doesn't matter which of them started it. This server stops ROS after some minutes without driving, whoever started it (see [Tasks](#tasks)). The old server no longer does that.
+This page, `ros_start.sh` and `ros_kill.sh` all control the same `robot-base`, so it doesn't matter which of them started it. This server stops ROS after some minutes without driving, whoever started it (see [Tasks](#tasks)).
 
 ```bash
 systemctl --user status robot-web       # or start, stop, restart
@@ -112,7 +112,7 @@ npm run e2e                      # browser tests, at phone and desktop size
 
 - `null` in the robot's state means unknown. Never show an old value once reports stop arriving.
 - STOP acts first and is saved second. A newer STOP beats a Resume in progress. An unconfirmed STOP is repeated, a Resume never is.
-- The old server shares the `STOP` file. If it appears, stop. If somebody else removes it, stop asking for a stop, but don't release the robot.
+- Others may create or remove the `STOP` file: a person, a script, or another program. If it appears, stop. If somebody else removes it, stop asking for a stop, but don't release the robot.
 - The robot never moves because of an old command. Drive commands return the time of the newest state, and the server refuses them if that is too old. After more than a second without driving, a joystick that is still held has to be let go first.
 - After a STOP, a lost connection or anything else that ends driving, the joystick must be touched again.
 - Send one zero when driving ends and then nothing, or Nav2 can't drive.
