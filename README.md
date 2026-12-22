@@ -1,5 +1,3 @@
-[![Node Script Tests](https://github.com/chrisl8/ArloBot/actions/workflows/node.js.yml/badge.svg)](https://github.com/chrisl8/ArloBot/actions/workflows/node.js.yml)
-[![React Build Test](https://github.com/chrisl8/ArloBot/actions/workflows/react.js.yml/badge.svg)](https://github.com/chrisl8/ArloBot/actions/workflows/react.js.yml)
 [![Setup Script Test](https://github.com/chrisl8/ArloBot/actions/workflows/setup-jazzy.yml/badge.svg)](https://github.com/chrisl8/ArloBot/actions/workflows/setup-jazzy.yml)
 [![Propeller Code Build Test](https://github.com/chrisl8/ArloBot/actions/workflows/propeller-code-build.yml/badge.svg)](https://github.com/chrisl8/ArloBot/actions/workflows/propeller-code-build.yml)
 

@@ -182,6 +182,7 @@ Somebody stands near the MOTORS switch. Steps 1 and 2 passed on 2026-12-12 (see 
 5. Restart ROS with the robot at Home, load the map and go to a waypoint. Then the same with the robot starting somewhere else.
 6. Turn the phone's screen off during a trip: the robot arrives.
 7. STOP while driving with the Xbox controller.
+8. Drive from a real phone, not an emulated one, including turning its Wi-Fi off mid-drive (so far only an emulated phone browser was used).
 
 ## Hardware notes
 
@@ -230,6 +231,20 @@ Found in the source (jazzy branch, `lib/karto_sdk/src/Mapper.cpp`; the robot run
 - It stopped the robot twice on the floor, for up to 0.23 s: "Robot to stop due to invalid source" when odometry was more than its `transform_tolerance` of 0.2 s late. It fails safe, but it makes the drive jerky.
 - Odometry comes from the Propeller's main loop, which has no fixed period, and sometimes arrives 0.15-0.22 s apart (about 8 Hz).
 - Decide whether the earlier choices were right: the 0.2 s tolerance against that odometry; one `FootprintApproach` polygon with `time_before_collision` 1.2 s and `min_points` 6, fed by the lidar only; and whether the PING and IR sensors should feed it (see the README's ROS2 ToDo). Making the firmware send odometry at a steady rate may be the better fix.
+
+### Still to build or decide (from the web rebuild)
+
+- **STOP doesn't stop the board's own escapes.** STOP sends a zero move, and the firmware's escape logic overrides drive commands, so only MOTORS stops an escape. Making STOP block escapes needs a firmware change and a flash; offered on 2026-12-10, not decided.
+- **Step 6, a Settings screen in robot-web** for the per-robot options in `personalDataForBehavior.json` (starting with the sensor ignore settings such as `ignoreIRSensors`). Planned, not started.
+- **HTTPS through Tailscale.** The plan was to reach robot-web only over Tailscale (no login code), with Tailscale's HTTPS so the page can be installed on the phone and keep the screen awake while driving. Not set up; robot-web is plain HTTP on port 8081.
+
+### Cleanup on twoflower, next time it's on
+
+(It was off for charging on 2026-12-22, so this couldn't be done then.)
+
+- Delete every saved map and its waypoints in `~/.arlobot/rosmaps/` and `~/.arlobot/waypoints/`, including `test-12-12-a`. They were all tests and will be made again. Make a new map before the floor tests.
+- Drop the two git stashes in `~/ArloBot`. They hold copies of files that are already committed.
+- Delete `~/.arlobot/personalDataForBehavior.json.bak-before-ignore-ir`. The original settings were already put back.
 
 ### Other things noticed
 
